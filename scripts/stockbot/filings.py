@@ -162,12 +162,13 @@ def fetch_eastmoney_filings(
     *,
     max_items: int = 20,
     timeout: float = 18,
+    ann_type: str = "A",
 ) -> list[dict[str, Any]]:
-    """Fallback announcement provider used only when CNINFO fails for A-shares."""
+    """Fallback announcement provider when primary exchange feed fails (A-share / HK)."""
     code = str(stock["symbol"])
     url = (
         "https://np-anotice-stock.eastmoney.com/api/security/ann"
-        f"?sr=-1&page_size={max_items}&page_index=1&ann_type=A&client_source=web"
+        f"?sr=-1&page_size={max_items}&page_index=1&ann_type={ann_type}&client_source=web"
         f"&stock_list={code}&f_node=0&s_node=0"
     )
     resp = session.get(url, headers={"Referer": "https://data.eastmoney.com/"}, timeout=timeout)
@@ -452,7 +453,17 @@ def fetch_filings(session, stock: dict[str, Any], settings: dict[str, Any], now=
             except Exception as exc2:  # noqa: BLE001
                 return [], [first_error, f"东方财富备用源: {type(exc2).__name__}: {str(exc2)[:100]}"], "cninfo"
     if market == "HK":
-        items = fetch_hkex_filings(session, stock, max_items=int(settings.get("announcement_count", 16)), timeout=timeout)
-        return items, [], "hkex"
+        try:
+            items = fetch_hkex_filings(session, stock, max_items=int(settings.get("announcement_count", 16)), timeout=timeout)
+            return items, [], "hkex"
+        except Exception as exc:  # noqa: BLE001
+            try:
+                items = fetch_eastmoney_filings(
+                    session, stock, max_items=int(settings.get("announcement_count", 16)),
+                    timeout=timeout, ann_type="H",
+                )
+                return items, ["港交所披露易暂不可用，已切换东方财富港股公告备用源"], "eastmoney_filings"
+            except Exception as exc2:  # noqa: BLE001
+                return [], [f"港交所披露易: {type(exc).__name__}: {str(exc)[:100]}", f"东方财富港股公告备用源: {type(exc2).__name__}: {str(exc2)[:100]}"], "hkex"
     items = fetch_sec_filings(session, stock, max_items=int(settings.get("announcement_count", 16)), timeout=timeout)
     return items, [], "sec_edgar"
