@@ -1817,12 +1817,21 @@
 
   function renderNews() {
     // 股票是基础范围；分类只决定列表展示，不参与来源/分类计数，避免点分类后其他数字变 0。
-    const stockScoped = dedupeNewsItems(collectAllItems().filter(function (i) {
-      if (!NEWS_CATEGORY_ORDER.includes(i.category)) return false;
-      if (state.newsStock !== 'all' && String(i.stock_symbol) !== String(state.newsStock)) return false;
-      return true;
+    const baseNewsItems = dedupeNewsItems(collectAllItems().filter(function (i) {
+      return NEWS_CATEGORY_ORDER.includes(i.category);
     }));
     const stocks = (state.data && state.data.stocks) || [];
+    if (state.newsStock !== 'all' && !stocks.some(function (s) { return String(s.symbol) === String(state.newsStock); })) {
+      state.newsStock = 'all';
+    }
+    const stockScoped = baseNewsItems.filter(function (i) {
+      return state.newsStock === 'all' || String(i.stock_symbol) === String(state.newsStock);
+    });
+    const stockNewsCounts = { all: baseNewsItems.length };
+    baseNewsItems.forEach(function (i) {
+      const sym = String(i.stock_symbol || '');
+      if (sym) stockNewsCounts[sym] = (stockNewsCounts[sym] || 0) + 1;
+    });
 
     // First-level source filter: 监管·证券官方 / 证券权威媒体 / 快讯·综合财经 / 上市公司官网.
     const groupCounts = {};
@@ -1861,9 +1870,36 @@
       const label = cat === 'all' ? '全部（' + sourceFiltered.length + '）' : (CATEGORY_LABELS[cat] || cat) + '（' + (counts[cat] || 0) + '）';
       return '<button type="button" class="filter-chip ' + (state.newsCategory === cat ? 'is-active' : '') + '" data-action="news-cat" data-value="' + cat + '">' + esc(label) + '</button>';
     }).join('');
-    const stockOptions = '<option value="all">全部自选股</option>' + stocks.map(function (s) {
-      return '<option value="' + esc(s.symbol) + '"' + (String(state.newsStock) === String(s.symbol) ? ' selected' : '') + '>' + esc(s.name) + '（' + esc(s.symbol) + '）</option>';
+    const selectedStock = stocks.find(function (s) { return String(s.symbol) === String(state.newsStock); }) || null;
+    const selectedStockName = selectedStock ? selectedStock.name : '全部自选股';
+    const selectedStockTone = selectedStock ? (isHolding(selectedStock) ? 'is-holding' : 'is-tracking') : 'is-all';
+    const pickerOptions = [{ value: 'all', name: '全部自选股', code: 'ALL', count: stockNewsCounts.all || 0, tone: 'is-all' }].concat(stocks.map(function (s) {
+      return {
+        value: s.symbol,
+        name: s.name,
+        code: s.symbol,
+        count: stockNewsCounts[String(s.symbol)] || 0,
+        tone: isHolding(s) ? 'is-holding' : 'is-tracking',
+      };
+    })).map(function (o) {
+      const active = String(state.newsStock) === String(o.value);
+      return '<button type="button" class="stock-picker-option' + (active ? ' is-active' : '') + '" role="option" aria-selected="' + (active ? 'true' : 'false') + '" data-action="news-stock-pick" data-value="' + esc(o.value) + '">' +
+        '<span class="stock-picker-option-main"><span class="stock-picker-dot ' + o.tone + '"></span><span class="stock-picker-option-name">' + esc(o.name) + '</span></span>' +
+        '<span class="stock-picker-option-meta"><span class="stock-picker-option-code">' + esc(o.code) + '</span><span class="stock-picker-option-count">' + o.count + '</span></span>' +
+        '<svg class="stock-picker-check" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.2 8.3l3.2 3.2 6.4-6.6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '</button>';
     }).join('');
+    const stockPickerHtml = '<div class="stock-picker">' +
+      '<button type="button" class="stock-picker-trigger" data-action="news-stock-toggle" aria-haspopup="listbox" aria-expanded="false" aria-controls="news-stock-menu">' +
+      '<span class="stock-picker-eyebrow">只看股票</span>' +
+      '<span class="stock-picker-current"><span class="stock-picker-dot ' + selectedStockTone + '"></span><span class="stock-picker-current-text">' + esc(selectedStockName) + '</span></span>' +
+      '<span class="stock-picker-caret" aria-hidden="true"><svg viewBox="0 0 12 8" width="11" height="8" fill="none"><path d="M1.2 1.6L6 6.4l4.8-4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>' +
+      '</button>' +
+      '<div class="stock-picker-menu" id="news-stock-menu" role="listbox" aria-label="只看股票" hidden>' +
+      '<div class="stock-picker-menu-head"><span>自选股</span><span>代码 · 资讯数</span><span></span></div>' +
+      '<div class="stock-picker-options">' + pickerOptions + '</div>' +
+      '</div>' +
+      '</div>';
 
     const groupLabelMap = {};
     stockScoped.forEach(function (i) { if (i.source_group) groupLabelMap[i.source_group] = i.source_group_label || SOURCE_GROUP_LABELS[i.source_group] || i.source_group; });
@@ -1922,7 +1958,7 @@
       '<div class="tab-head"><h1>全部整理资讯</h1><p>按发布时间由新到旧汇总自选股的交易所公告、定期报告、公司官网新闻、监管与权威财经媒体报道，以及行业、政策与竞争对手动态。可先按“股票”和“来源级别”筛选，再点具体网站（如巨潮资讯网）做二级筛选；每条都附原文和来源网站链接，方便溯源核对。</p></div>' +
       '<div class="filter-bar">' +
       '<div class="chips-row" style="margin:0">' + catChips + '</div>' +
-      '<label class="select-control" for="news-stock-select"><span>只看股票</span><select id="news-stock-select">' + stockOptions + '</select></label>' +
+      stockPickerHtml +
       '</div>' +
       '<div class="card source-filter" role="group" aria-label="按来源级别与具体网站筛选">' +
       '<div class="source-filter-row">' +
@@ -2195,8 +2231,21 @@
     return bottom + 16;
   }
 
+  function closeNewsStockPicker(picker) {
+    if (!picker) return;
+    picker.classList.remove('is-open');
+    const trigger = picker.querySelector('.stock-picker-trigger');
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+    const menu = picker.querySelector('.stock-picker-menu');
+    if (menu) menu.hidden = true;
+  }
+
   function onDocumentClick(event) {
     if (!event.target || typeof event.target.closest !== 'function') return;
+    const insideOpenPicker = event.target.closest('.stock-picker.is-open');
+    document.querySelectorAll('.stock-picker.is-open').forEach(function (picker) {
+      if (picker !== insideOpenPicker) closeNewsStockPicker(picker);
+    });
     if (!event.target.closest('.stock-lookup') && (state.lookup.suggestions.length || state.lookup.suggestionState !== 'idle')) {
       clearLookupSuggestions();
     }
@@ -2354,6 +2403,25 @@
           window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
         }
       }
+    } else if (action === 'news-stock-toggle') {
+      const picker = target.closest('.stock-picker');
+      if (picker) {
+        const willOpen = !picker.classList.contains('is-open');
+        if (willOpen) {
+          picker.classList.add('is-open');
+          target.setAttribute('aria-expanded', 'true');
+          const menu = picker.querySelector('.stock-picker-menu');
+          if (menu) menu.hidden = false;
+        } else {
+          closeNewsStockPicker(picker);
+        }
+      }
+    } else if (action === 'news-stock-pick') {
+      const picker = target.closest('.stock-picker');
+      if (picker) closeNewsStockPicker(picker);
+      state.newsStock = target.dataset.value || 'all';
+      state.newsLimit = NEWS_PAGE_SIZE;
+      render();
     } else if (action === 'news-cat') {
       state.newsCategory = target.dataset.value || 'all';
       state.newsLimit = NEWS_PAGE_SIZE;
@@ -2391,14 +2459,6 @@
     }
   }
 
-  function onDocumentChange(event) {
-    if (event.target && event.target.id === 'news-stock-select') {
-      state.newsStock = event.target.value || 'all';
-      state.newsLimit = NEWS_PAGE_SIZE;
-      render();
-    }
-  }
-
   function onHashChange() {
     const tab = window.location.hash.replace('#', '');
     if (TABS.includes(tab) && tab !== state.tab && state.data) {
@@ -2420,6 +2480,13 @@
   function onDocumentKeydown(event) {
     if (event.key === 'Escape') {
       if (state.lookup.modal) { closeLookupModal(); return; }
+      const openPicker = document.querySelector('.stock-picker.is-open');
+      if (openPicker) {
+        const pickerTrigger = openPicker.querySelector('.stock-picker-trigger');
+        closeNewsStockPicker(openPicker);
+        if (pickerTrigger) pickerTrigger.focus();
+        return;
+      }
       if (state.lookup.suggestions.length || state.lookup.suggestionState !== 'idle') { clearLookupSuggestions(); return; }
     }
     if (event.key === 'Enter' && event.target && event.target.id === 'stock-lookup-input') {
@@ -2456,7 +2523,6 @@
     initFont();
     loadWatchlistPrefs();
     document.addEventListener('click', onDocumentClick);
-    document.addEventListener('change', onDocumentChange);
     document.addEventListener('input', onDocumentInput);
     document.addEventListener('keydown', onDocumentKeydown);
     window.addEventListener('hashchange', onHashChange);
