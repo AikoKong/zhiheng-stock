@@ -18,7 +18,6 @@ if str(ROOT / "scripts") not in sys.path:
 
 from stockbot.analyze import enrich_item  # noqa: E402
 from stockbot.build import audit_snapshot, load_config  # noqa: E402
-from stockbot.review_pdf import build_technicals, generate_review_pdf, review_pdf_filename  # noqa: E402
 
 
 def _item(**overrides):
@@ -52,11 +51,6 @@ class ConfigTests(unittest.TestCase):
             self.assertTrue(stock.get("media_queries"))
             self.assertTrue(stock.get("official", {}).get("website"))
             self.assertIn(stock.get("role"), {"holding", "tracking"})
-            review = stock.get("review") or {}
-            self.assertTrue(review.get("tags"), f"{stock['name']} 缺少复盘关键词")
-            self.assertTrue(review.get("industry_position"), f"{stock['name']} 缺少行业地位资料")
-            self.assertTrue(review.get("global_influence"), f"{stock['name']} 缺少国际影响力资料")
-            self.assertTrue(review.get("growth_space"), f"{stock['name']} 缺少成长空间资料")
 
     def test_duplicate_symbol_is_rejected(self):
         original = json.loads((ROOT / "config" / "stocks.json").read_text(encoding="utf-8"))
@@ -207,16 +201,6 @@ class PublishedSnapshotTests(unittest.TestCase):
             for item in stock["items"]:
                 self.assertEqual(item["bias_label"], mapping[item["bias"]])
 
-    def test_every_stock_has_review_pdf_metadata_and_file(self):
-        for stock in self.latest["stocks"]:
-            pdf = stock.get("review_pdf")
-            self.assertTrue(pdf and pdf.get("url"), f"{stock['name']} 缺少每日复盘 PDF 链接")
-            self.assertIn("pdfs/", pdf["url"])
-            self.assertTrue(pdf.get("generated_label"), f"{stock['name']} 的 PDF 缺少更新时间")
-            file_path = ROOT / "site" / pdf.get("file", f"pdfs/{review_pdf_filename(stock['symbol'])}")
-            self.assertTrue(file_path.exists(), f"缺少 PDF 文件 {file_path}")
-            self.assertGreater(file_path.stat().st_size, 20_000)
-
     def test_index_points_to_existing_history_files(self):
         if not self.index_path.exists():
             self.skipTest("index.json 尚未生成")
@@ -231,30 +215,6 @@ class PublishedSnapshotTests(unittest.TestCase):
         for stock in self.latest["stocks"]:
             self.assertIn("不构成投资建议", stock["analysis"]["disclaimer"])
 
-
-class ReviewPdfTests(unittest.TestCase):
-    def test_technicals_produce_reference_levels(self):
-        latest = json.loads((ROOT / "site" / "data" / "latest.json").read_text(encoding="utf-8"))
-        stock = next(s for s in latest["stocks"] if s.get("history"))
-        tech = build_technicals(stock)
-        self.assertIsNotNone(tech["price"])
-        self.assertTrue(tech["supports"])
-        self.assertTrue(tech["resistances"])
-        self.assertIsNotNone(tech["pctile"])
-
-    def test_generate_one_standalone_pdf(self):
-        latest = json.loads((ROOT / "site" / "data" / "latest.json").read_text(encoding="utf-8"))
-        config = load_config(ROOT / "config" / "stocks.json")
-        stock = latest["stocks"][0]
-        cfg_stock = next(s for s in config["stocks"] if s["symbol"] == stock["symbol"])
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "review.pdf"
-            generate_review_pdf(latest, stock, cfg_stock, path)
-            raw = path.read_bytes()
-            self.assertTrue(raw.startswith(b"%PDF"))
-            self.assertGreater(len(raw), 20_000)
-            # 3+ pages: quote/levels, profile/valuation/factors, latest news/sources.
-            self.assertGreaterEqual(raw.count(b"/Type /Page"), 2)
 
 if __name__ == "__main__":
     unittest.main()

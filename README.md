@@ -1,6 +1,6 @@
 # 瞰·清 · 自选股资讯台
 
-给家里人每天看的个人股票资讯追踪网站：真实行情、交易所公告、公司官网新闻、财经媒体报道、行业政策与竞争对手动态，自动去重、分类、按规则归纳，生成每天北京时间 08:00 和 18:00 更新的资讯日报，并为每只自选股/持仓生成一份独立的每日复盘 PDF。
+给家里人每天看的个人股票资讯追踪网站：真实行情、交易所公告、公司官网新闻、财经媒体报道、行业政策与竞争对手动态，自动去重、分类、按规则归纳，生成每天北京时间 08:00 和 18:00 更新的资讯日报。
 
 **在线访问（GitHub Pages）：** https://aikokong.github.io/zhiheng-stock/
 
@@ -11,7 +11,7 @@
 页面为纯静态网站（原生 HTML / CSS / JS，无外部 CDN、无框架），手机和电脑浏览器都能用：
 
 1. **今日资讯总览**：持仓 5 只与择机跟踪 2 只分开置顶展示，随后是今日要点、主要指数、潜在利好与利空（附判断依据和原文）、值得持续关注的事件、数据来源状态。
-2. **持仓与跟踪股票**：页面顶部列出每只股票的独立复盘 PDF，选中个股后卡片顶部也有醒目的“每日复盘 PDF”按钮；每只股票同时展示实时行情、12 项指标、近 60 个交易日走势图、客观事实摘要、规则分析、利好/利空/待观察线索、官方渠道入口、全部相关资讯（可按公告 / 财报 / 官网 / 媒体 / 行业 / 政策 / 对手筛选）。
+2. **持仓与跟踪股票**：每只股票的实时行情、12 项指标、近 60 个交易日走势图、客观事实摘要、规则分析、利好/利空/待观察线索、官方渠道入口、全部相关资讯（可按公告 / 财报 / 官网 / 媒体 / 行业 / 政策 / 对手筛选）。
 3. **重要新闻与公告**：交易所公告、定期报告、官网新闻、主流财经媒体报道，按日期分组、可按股票筛选。
 4. **行业动态**：按行业分组展示行业动态、政策变化、竞争对手动态。
 5. **历史日报**：保留最近 180 天的每日报告（同一天以当天最后一次更新为准）。
@@ -34,7 +34,6 @@
 │       ├── official.py              # 上市公司官网新闻适配器
 │       ├── news.py                  # 东方财富公开资讯搜索（媒体/行业/政策/对手）
 │       ├── analyze.py               # 去重、规则化利好利空判断、摘要聚合
-│       ├── review_pdf.py            # 每只股票一份独立每日复盘 PDF（ReportLab）
 │       └── build.py                 # 更新编排、失败降级、历史归档、数据质检
 ├── site/                            # GitHub Pages 发布的静态网站目录
 │   ├── index.html
@@ -42,8 +41,7 @@
 │   ├── js/app.js
 │   ├── favicon.svg
 │   ├── .nojekyll
-│   ├── data/                        # 自动生成的数据（latest.json / index.json / history/）
-│   └── pdfs/                        # 自动生成的 7 份个股每日复盘 PDF（每只一个文件，覆盖为最新版）
+│   └── data/                        # 自动生成的数据（latest.json / index.json / history/）
 ├── tests/test_pipeline.py           # 规则与数据质量回归测试
 ├── .github/workflows/update-and-deploy.yml
 ├── requirements.txt
@@ -74,10 +72,8 @@
 python3 -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-# Linux 上生成 PDF 需要中文字体（Windows / macOS 通常自带可用字体，会自动查找）
-# Ubuntu / Debian: sudo apt-get install -y fonts-wqy-zenhei
 
-# 采集一次真实数据并生成 7 份个股复盘 PDF（约 40 秒）
+# 采集一次真实数据（约 30 秒）
 python scripts/update.py
 
 # 本地预览网站
@@ -111,7 +107,6 @@ python -m unittest discover -s tests -v     # 跑回归测试
 
 - `industry` / `industry_group`：细分子行业、行业分组（行业页按 `industry_group` 归类）。
 - `profile`：一句话公司介绍，展示在个股卡片里。
-- `review`：个股复盘 PDF 的定性资料卡，包含 `tags`（关键词标签）、`industry_position`（行业地位）、`global_influence`（国际影响力）、`growth_space`（成长空间）；属于相对稳定的背景描述，PDF 中会明确标注“定性背景，非今日新闻”。
 - `keywords`：行业关键词，用于行业资讯的相关性判断。
 - `media_queries` / `industry_queries` / `policy_queries`：东方财富资讯搜索的查询词。查询词越克制，结果越干净；太宽泛会混入无关内容。
 - `competitors`：竞争对手数组，每项包含 `name`（用于搜索和命中过滤）、`query`；可带 `symbol`。
@@ -158,8 +153,7 @@ python -m unittest discover -s tests -v     # 跑回归测试
 - **竞争对手动态**只作为行业参照，绝不直接判定为本公司利好/利空。
 - **关键词规则**全部是透明的正则词典，位于 `scripts/stockbot/analyze.py`；没有调用大模型生成新闻或分析，所有判断都附“判断依据”（命中的关键词或未直接提及的原因）。
 - **数据获取失败**：某一类数据源本次失败时，复用 `latest.json` 上一次成功的对应字段，并打上 `stale` 标记、标注“沿用上次成功数据”和最后成功时间；如果全部数据源都失败，只更新失败状态与尝试时间，不覆盖历史归档和上次成功快照。
-- **不提供买卖指令**：页面与数据里的措辞只有“潜在利好/潜在利空/待观察/中性/偏积极/偏谨慎”，页脚和每只股票分析里都带免责声明；PDF 里的“操作思路”只给观察框架，不写具体买卖指令。
-- **个股复盘 PDF**：每次成功更新后，用同一份真实快照为每只股票生成一份独立 A4 PDF（`site/pdfs/<代码>-daily-review.pdf`，覆盖为最新版），内容包括现价与估值快照、结论、支撑/压力位（由近 20/60 日高低点与均线规则计算）、位置量能、操作思路、关键词、行业地位/国际影响力/成长空间三维资料卡、基本面与估值、利好利空线索、最新动态及原文链接、数据来源。所有资讯带来源、时间和可点击原文链接；行情或资讯沿用旧数据时 PDF 顶部会明确提示。
+- **不提供买卖指令**：页面与数据里的措辞只有“潜在利好/潜在利空/待观察/中性/偏积极/偏谨慎”，页脚和每只股票分析里都带免责声明。
 
 ### 需要 API Key 吗？
 
@@ -226,10 +220,10 @@ https://<你的GitHub用户名>.github.io/zhiheng-stock/
 
 每次自动执行会：
 
-1. 安装 Python 依赖和中文字体（`fonts-wqy-zenhei`，用于生成 PDF），并运行回归测试；
-2. 采集最新数据，生成 `site/data/latest.json`、`site/data/index.json`、`site/data/history/YYYY-MM-DD.json`，同时为 7 只股票各生成一份独立复盘 PDF 到 `site/pdfs/`，并把 PDF 链接元数据写入快照；
-3. 把 `site/data` 与 `site/pdfs` 的变化提交回 `main`（提交信息 `chore(data): 更新每日资讯与个股复盘 PDF YYYY-MM-DD`）；
-4. 打包 `site/` 并部署到 GitHub Pages，网站上的 PDF 链接随数据一起更新。
+1. 安装依赖并运行回归测试；
+2. 采集最新数据，生成 `site/data/latest.json`、`site/data/index.json`，并写入 `site/data/history/YYYY-MM-DD.json`；
+3. 把 `site/data` 的变化提交回 `main`（提交信息 `chore(data): 更新每日资讯 YYYY-MM-DD`）；
+4. 打包 `site/` 并部署到 GitHub Pages。
 
 **关于定时任务的实话：**
 
@@ -251,7 +245,6 @@ https://<你的GitHub用户名>.github.io/zhiheng-stock/
 | Pages 页面 404 | Settings → Pages → Source 必须是 **GitHub Actions**；等 `deploy-pages` 步骤完成后刷新 |
 | 页面显示“数据暂时无法加载” | 打开 F12 或查看 Actions 日志，确认 `site/data/latest.json` 已生成；工作流首次部署通常需要 1~2 分钟生效 |
 | 某只股票出现“沿用上次成功数据” | 该数据源本次请求超时或被限流。先手动 Run workflow 一次；若持续失败，检查 `config/stocks.json` 里的代码、官网链接或查询词 |
-| 个股 PDF 链接点了 404 或没生成 | 看 Actions 日志里“安装中文字体”和“采集公开资讯并生成日报”两步；本机则安装 `fonts-wqy-zenhei` 或用 `ZHIHENG_PDF_FONT=/path/to/font.ttf` 指定字体后重跑 `python scripts/update.py` |
 | 官网新闻一直是 0 条 | 该公司官网可能是 JS 渲染或页面结构变化。先看“公司官网”入口和交易所公告；要修适配器可在 `scripts/stockbot/official.py` 增加解析函数并注册到 `ADAPTERS` |
 | 改了自选股但网站没变 | 确认改动已 push 到 `main`；工作流会在 push 后自动重跑（仅改 `site/data` 的自动提交不会触发循环） |
 | 想立刻重跑 | 仓库 Actions → 更新资讯并部署 GitHub Pages → Run workflow |
