@@ -44,11 +44,22 @@
     historyLoading: false,
     historyError: null,
     historyCache: {},
+    lookup: {
+      query: '',
+      suggestions: [],
+      suggestionState: 'idle',
+      suggestionMessage: '',
+      lastLoadedQuery: '',
+      modal: null,
+    },
+    localWatchlist: [],
+    hiddenSymbols: [],
   };
 
   const appEl = document.getElementById('app');
   const headerUpdate = document.getElementById('header-update');
   const headerUpdateText = document.getElementById('header-update-text');
+  const lookupRoot = document.getElementById('lookup-root');
 
   /* ------------------------------------------------------------------
      Small utilities
@@ -218,11 +229,12 @@
       '</svg>';
   }
 
-  function priceChartSvg(history) {
+  function priceChartSvg(history, gradientId) {
     const rows = (history || []).filter(function (r) { return r && isNum(r.close) && r.date; }).slice(-60);
     if (rows.length < 2) {
       return '<div class="empty"><strong>暂无可用历史行情</strong>历史行情本次获取失败，且暂无缓存数据。</div>';
     }
+    const gid = gradientId || 'priceAreaFill';
     const w = 600, h = 200, padX = 4, padY = 8;
     const closes = rows.map(function (r) { return Number(r.close); });
     const rawMin = Math.min.apply(null, closes);
@@ -246,12 +258,12 @@
       grid += '<line x1="0" y1="' + y.toFixed(1) + '" x2="' + w + '" y2="' + y.toFixed(1) + '" stroke="#e6dfd1" stroke-width="1" vector-effect="non-scaling-stroke"></line>';
     }
     return '<svg class="price-chart-svg" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" role="img" aria-label="近' + rows.length + '个交易日收盘价走势">' +
-      '<defs><linearGradient id="priceAreaFill" x1="0" y1="0" x2="0" y2="1">' +
+      '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1">' +
       '<stop offset="0%" stop-color="' + color + '" stop-opacity="0.22"></stop>' +
       '<stop offset="100%" stop-color="' + color + '" stop-opacity="0.015"></stop>' +
       '</linearGradient></defs>' +
       grid +
-      '<path d="' + area + '" fill="url(#priceAreaFill)"></path>' +
+      '<path d="' + area + '" fill="url(#' + gid + ')"></path>' +
       '<path d="' + line + '" fill="none" stroke="' + color + '" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"></path>' +
       '</svg>';
   }
@@ -630,6 +642,7 @@
       '<div class="stock-title-row"><h2 class="stock-title">' + esc(s.name) + '</h2><span class="stock-code">' + esc(s.symbol) + (s.exchange ? ' · ' + esc(s.exchange) : '') + '</span></div>' +
       '<div class="stock-badges">' + roleBadge(s) + '<span class="chip chip-cat">' + esc(s.industry || '行业未标注') + '</span>' +
       staleChip(!!q.stale, '行情沿用上次成功数据') + staleChip(!!s.history_stale, '走势图沿用上次成功数据') +
+      '<button type="button" class="watch-remove-btn" data-action="watch-remove" data-symbol="' + esc(s.symbol) + '" title="从本机自选股隐藏这只股票，可恢复显示">从自选股删除</button>' +
       '</div>' +
       (s.profile ? '<p class="stock-profile">' + esc(s.profile) + '</p>' : '') +
       '</div>' +
@@ -676,39 +689,787 @@
 
   function renderStocks() {
     const allStocks = (state.data && state.data.stocks) || [];
-    if (!allStocks.length) {
+    const localWatch = state.localWatchlist || [];
+    if (!allStocks.length && !localWatch.length) {
       return '<div class="tab-panel"><div class="wrap">' + statusBanner(state.data) +
         '<div class="card empty" style="margin-top:20px"><strong>还没有可展示的自选股</strong>请检查 config/stocks.json，并在数据更新成功后刷新页面。</div></div></div>';
     }
+    const visibleAllStocks = allStocks.filter(function (s) { return !isServerStockHidden(s.symbol); });
     const roleFilter = (state.roleFilter === 'holding' || state.roleFilter === 'tracking') ? state.roleFilter : 'all';
     state.roleFilter = roleFilter;
-    const stocks = allStocks.filter(function (s) {
+    const stocks = visibleAllStocks.filter(function (s) {
       if (roleFilter === 'holding') return isHolding(s);
       if (roleFilter === 'tracking') return !isHolding(s);
       return true;
     });
-    const heldCount = allStocks.filter(isHolding).length;
-    const trackingCount = allStocks.length - heldCount;
+    const heldCount = visibleAllStocks.filter(isHolding).length;
+    const trackingCount = visibleAllStocks.length - heldCount;
+    const allCount = visibleAllStocks.length + localWatch.length;
     const roleChips = [
-      ['all', '全部', allStocks.length],
+      ['all', '全部', allCount],
       ['holding', '持仓', heldCount],
       ['tracking', '择机跟踪', trackingCount]
     ].map(function (r) {
       return '<button type="button" class="filter-chip ' + (roleFilter === r[0] ? 'is-active' : '') + '" data-action="stock-role" data-role="' + r[0] + '" aria-pressed="' + (roleFilter === r[0] ? 'true' : 'false') + '">' + esc(r[1]) + '（' + r[2] + '）</button>';
     }).join('');
     let selected = stocks.find(function (s) { return s.symbol === state.selectedStock; });
-    if (!selected) {
+    if (!selected && stocks.length) {
       selected = stocks[0];
       state.selectedStock = selected.symbol;
+    }
+    if (!selected) state.selectedStock = null;
+    const restoreHtml = state.hiddenSymbols.length
+      ? '<div class="watch-restore-row"><span>已从本机自选隐藏 ' + state.hiddenSymbols.length + ' 只股票</span><button type="button" class="watch-restore-btn" data-action="watch-restore-all">恢复显示</button></div>'
+      : '';
+    const localNav = localWatch.map(function (c, idx) {
+      return '<button type="button" class="stock-nav-btn is-local" data-action="lookup-open-local" data-index="' + idx + '">' +
+        '<span class="stock-nav-main"><span class="stock-nav-name">' + esc(c.name) + '</span><span class="stock-nav-code"><span class="role-badge local">本机自选</span> ' + esc(c.displayCode) + '</span></span>' +
+        '<span class="stock-nav-quote"><span class="stock-nav-market">' + esc(c.marketLabel) + '</span><span class="stock-nav-pct">查看 →</span></span></button>';
+    }).join('');
+    let emptyDetail;
+    if (localWatch.length && !stocks.length) {
+      emptyDetail = '<div class="card empty"><strong>点左侧“本机自选”查看行情与相关新闻</strong>也可以在上方搜索框继续查一只新股票。</div>';
+    } else if (state.hiddenSymbols.length && !stocks.length) {
+      emptyDetail = '<div class="card empty"><strong>当前筛选下没有自选股</strong>可以在上方点“恢复显示”找回已隐藏的自选股，或用搜索框查一只新股票。</div>';
+    } else {
+      emptyDetail = '<div class="card empty"><strong>还没有可展示的自选股</strong>可以在上方搜索框查一只新股票并加入自选股。</div>';
     }
     return '<div class="tab-panel"><div class="wrap">' +
       statusBanner(state.data) +
       '<div class="tab-head"><h1>持仓与跟踪股票</h1><p>默认持仓在前、择机跟踪在后；点下方按钮可只看“持仓”或“择机跟踪”，点左侧（手机上为上方横向列表）切换股票，每只包含最新行情、60 日走势、客观事实、规则分析、利好利空依据、全部资讯与官方渠道。</p></div>' +
+      '<div class="card stock-lookup" role="search">' +
+      '<div class="stock-lookup-copy"><label class="stock-lookup-label" for="stock-lookup-input">临时查一只股票</label>' +
+      '<p class="stock-lookup-hint">输入股票代码或名称，查任意 A 股、港股、美股的最新行情、近 60 日走势和相关新闻；也可以加入或移出自选股。</p></div>' +
+      '<div class="stock-lookup-box">' +
+      '<div class="stock-lookup-input-row">' +
+      '<input id="stock-lookup-input" class="stock-lookup-input" type="search" autocomplete="off" spellcheck="false" placeholder="例如：600519、贵州茅台、02228、AAPL" value="' + esc(state.lookup.query) + '" aria-label="输入股票代码或名称查询" aria-autocomplete="list" aria-controls="stock-lookup-suggestions">' +
+      '<button type="button" class="stock-lookup-btn" data-action="stock-lookup-submit">查询</button>' +
+      '</div>' +
+      '<div id="stock-lookup-suggestions" class="stock-lookup-suggestions" role="listbox" aria-label="股票搜索结果"></div>' +
+      '</div>' +
+      '</div>' +
       '<div class="chips-row role-filter-row" role="group" aria-label="按持仓或择机跟踪筛选">' + roleChips + '</div>' +
+      restoreHtml +
       '<div class="stock-layout">' +
-      '<aside class="stock-nav" aria-label="自选股列表">' + stocks.map(function (s) { return stockNavButton(s, selected.symbol); }).join('') + '</aside>' +
-      '<div class="stock-detail" id="stock-detail">' + renderStockDetail(selected) + '</div>' +
+      '<aside class="stock-nav" aria-label="自选股列表">' + stocks.map(function (s) { return stockNavButton(s, selected ? selected.symbol : null); }).join('') + localNav + '</aside>' +
+      '<div class="stock-detail" id="stock-detail">' + (selected ? renderStockDetail(selected) : emptyDetail) + '</div>' +
       '</div></div></div>';
+  }
+
+  /* ------------------------------------------------------------------
+     Temporary stock lookup (Tencent public quote + kline endpoints)
+     ------------------------------------------------------------------ */
+  let lookupSearchSeq = 0;
+  let lookupSearchTimer = null;
+  let lookupModalSeq = 0;
+  let lookupNewsSeq = 0;
+  const LOCAL_WATCH_KEY = 'zhiheng_local_watchlist_v1';
+  const HIDDEN_WATCH_KEY = 'zhiheng_hidden_watchlist_v1';
+
+  function findServerStockForCandidate(c) {
+    const code = String(c && c.displayCode || '').toUpperCase();
+    return ((state.data && state.data.stocks) || []).find(function (s) {
+      return String(s.symbol || '').toUpperCase() === code;
+    });
+  }
+
+  function isServerStockHidden(symbol) {
+    return state.hiddenSymbols.indexOf(String(symbol)) >= 0;
+  }
+
+  function findLocalWatchIndex(c) {
+    if (!c) return -1;
+    return state.localWatchlist.findIndex(function (x) {
+      return x.market === c.market && x.displayCode === c.displayCode;
+    });
+  }
+
+  function saveWatchlistPrefs() {
+    try {
+      window.localStorage.setItem(LOCAL_WATCH_KEY, JSON.stringify(state.localWatchlist.map(function (c) {
+        return { market: c.market, code: c.code, name: c.name, type: c.type };
+      })));
+      window.localStorage.setItem(HIDDEN_WATCH_KEY, JSON.stringify(state.hiddenSymbols));
+    } catch (err) { /* localStorage may be unavailable */ }
+  }
+
+  function loadWatchlistPrefs() {
+    try {
+      const rawWatch = JSON.parse(window.localStorage.getItem(LOCAL_WATCH_KEY) || '[]');
+      if (Array.isArray(rawWatch)) {
+        const seen = {};
+        state.localWatchlist = rawWatch.map(function (c) {
+          if (!c || !c.market || !c.code) return null;
+          const candidate = makeLookupCandidate(c.market, c.code, c.name || c.code, c.type || 'GP');
+          const key = candidate.market + ':' + candidate.displayCode;
+          if (seen[key]) return null;
+          seen[key] = true;
+          return candidate;
+        }).filter(Boolean).slice(0, 30);
+      }
+      const rawHidden = JSON.parse(window.localStorage.getItem(HIDDEN_WATCH_KEY) || '[]');
+      if (Array.isArray(rawHidden)) {
+        state.hiddenSymbols = rawHidden.map(function (x) { return String(x); }).filter(Boolean);
+      }
+    } catch (err) { /* ignore broken storage */ }
+  }
+
+  function isCNMarket(market) {
+    return market === 'sh' || market === 'sz' || market === 'bj';
+  }
+
+  function makeLookupCandidate(market, code, name, type) {
+    const m = String(market || '').toLowerCase();
+    const rawCode = String(code || '').trim();
+    const upperType = String(type || '').toUpperCase();
+    const isEtf = upperType.indexOf('ETF') === 0;
+    let displayCode = rawCode;
+    let quoteKey = m + rawCode;
+    let klineKey = quoteKey;
+    if (m === 'us') {
+      displayCode = rawCode.split('.')[0].toUpperCase();
+      quoteKey = 'us' + displayCode;
+      klineKey = 'us' + rawCode.toUpperCase();
+    } else if (m === 'hk') {
+      displayCode = rawCode.length < 5 ? rawCode.padStart(5, '0') : rawCode;
+      quoteKey = 'hk' + displayCode;
+      klineKey = quoteKey;
+    }
+    return {
+      market: m,
+      marketLabel: { sh: '上交所', sz: '深交所', bj: '北交所', hk: '港股', us: '美股' }[m] || m.toUpperCase(),
+      code: rawCode,
+      displayCode: displayCode,
+      name: name,
+      type: upperType,
+      assetLabel: isEtf ? 'ETF' : '股票',
+      isEtf: isEtf,
+      quoteKey: quoteKey,
+      klineKey: klineKey,
+    };
+  }
+
+  function parseSmartboxHint(raw) {
+    if (!raw) return [];
+    const seen = {};
+    const results = [];
+    String(raw).split('^').forEach(function (part) {
+      const p = part.split('~');
+      if (p.length < 5) return;
+      const market = String(p[0] || '').toLowerCase();
+      const code = String(p[1] || '').trim();
+      const name = String(p[2] || '').trim();
+      const type = String(p[4] || '').trim();
+      if (!code || !name) return;
+      if (['sh', 'sz', 'bj', 'hk', 'us'].indexOf(market) < 0) return;
+      if (!(type.indexOf('GP') === 0 || type.indexOf('ETF') === 0)) return;
+      const key = market + ':' + code;
+      if (seen[key]) return;
+      seen[key] = true;
+      results.push(makeLookupCandidate(market, code, name, type));
+    });
+    return results.slice(0, 8);
+  }
+
+  function fallbackCandidateFromQuery(query) {
+    const q = String(query || '').trim().toUpperCase();
+    if (/^\d{6}$/.test(q)) {
+      const p2 = q.slice(0, 2);
+      const p1 = q.charAt(0);
+      let market = 'sz';
+      if (p2 === '92' || p1 === '4' || p1 === '8') market = 'bj';
+      else if (p1 === '6' || p1 === '5' || p1 === '9') market = 'sh';
+      const isEtf = /^(15|16|18|50|51|52|56|58)/.test(q);
+      return makeLookupCandidate(market, q, q, isEtf ? 'ETF' : 'GP-A');
+    }
+    if (/^\d{5}$/.test(q)) return makeLookupCandidate('hk', q, q, 'GP');
+    if (/^[A-Z][A-Z.\-]{0,9}$/.test(q)) return makeLookupCandidate('us', q, q, 'GP');
+    return null;
+  }
+
+  function formatLookupTime(raw) {
+    const t = String(raw || '').trim();
+    if (!t) return '未标注';
+    if (/^\d{14}$/.test(t)) {
+      return t.slice(0, 4) + '-' + t.slice(4, 6) + '-' + t.slice(6, 8) + ' ' +
+        t.slice(8, 10) + ':' + t.slice(10, 12) + ':' + t.slice(12, 14);
+    }
+    return t.replace(/\//g, '-');
+  }
+
+  function parseLookupQuote(payload, candidate) {
+    const f = String(payload || '').split('~');
+    if (f.length < 35) return null;
+    const num = function (v) {
+      if (v === undefined || v === null || v === '') return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+    const price = num(f[3]);
+    if (price === null || price <= 0) return null;
+    const market = candidate.market;
+    const isCN = market === 'sh' || market === 'sz' || market === 'bj';
+    const prevClose = num(f[4]);
+    let change = num(f[31]);
+    let changePct = num(f[32]);
+    if (change === null && prevClose !== null) change = price - prevClose;
+    if (changePct === null && prevClose) changePct = (price - prevClose) / prevClose * 100;
+    const rawVolume = num(f[36]);
+    const volume = rawVolume !== null ? rawVolume : num(f[6]);
+    const amountRaw = num(f[37]);
+    const amount = amountRaw === null ? null : (isCN ? amountRaw * 10000 : amountRaw);
+    const turnoverRaw = num(f[38]);
+    const peRaw = num(f[39]);
+    const marketCapRaw = num(f[45]);
+    const high = num(f[33]);
+    const low = num(f[34]);
+    let amplitude = num(f[43]);
+    if (!amplitude && high !== null && low !== null && prevClose) amplitude = (high - low) / prevClose * 100;
+    let pb = null;
+    if (isCN) {
+      const pbRaw = num(f[46]);
+      if (pbRaw !== null && pbRaw > 0 && pbRaw <= 500) pb = pbRaw;
+    }
+    const roundOrNull = function (v, d) { return v === null ? null : Number(v.toFixed(d)); };
+    return {
+      name: String(f[1] || candidate.name || '').trim(),
+      code: String(f[2] || candidate.displayCode || '').trim(),
+      price: roundOrNull(price, 4),
+      prev_close: roundOrNull(prevClose, 4),
+      open: roundOrNull(num(f[5]), 4),
+      high: roundOrNull(high, 4),
+      low: roundOrNull(low, 4),
+      change: roundOrNull(change, 4),
+      change_pct: roundOrNull(changePct, 2),
+      volume: volume,
+      volume_unit: isCN ? '手' : '股',
+      amount: amount,
+      turnover_pct: turnoverRaw && turnoverRaw > 0 ? roundOrNull(turnoverRaw, 2) : null,
+      amplitude_pct: amplitude && amplitude > 0 ? roundOrNull(amplitude, 2) : null,
+      pe: peRaw && peRaw > 0 ? roundOrNull(peRaw, 2) : null,
+      pb: roundOrNull(pb, 2),
+      market_cap: marketCapRaw && marketCapRaw > 0 ? marketCapRaw * 1e8 : null,
+      currency: isCN ? 'CNY' : (market === 'hk' ? 'HKD' : 'USD'),
+      as_of: formatLookupTime(f[30]),
+      source: '腾讯行情',
+      source_url: 'https://gu.qq.com/' + candidate.quoteKey,
+    };
+  }
+
+  async function fetchLookupQuote(candidate) {
+    const url = 'https://qt.gtimg.cn/q=' + encodeURIComponent(candidate.quoteKey) + '&_=' + Date.now();
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const buf = await res.arrayBuffer();
+    let text = '';
+    try {
+      text = new TextDecoder('gbk').decode(buf);
+    } catch (err) {
+      text = new TextDecoder('utf-8').decode(buf);
+    }
+    const match = text.match(/v_[A-Za-z0-9_.]+="([^"]*)"/);
+    if (!match || !match[1]) throw new Error('行情接口未返回数据');
+    const quote = parseLookupQuote(match[1], candidate);
+    if (!quote) throw new Error('行情解析失败');
+    return quote;
+  }
+
+  async function fetchLookupKline(candidate) {
+    const keys = [];
+    if (candidate.market === 'us') {
+      if (candidate.klineKey) keys.push(candidate.klineKey);
+      ['OQ', 'N', 'A', 'P'].forEach(function (suffix) {
+        const k = candidate.quoteKey + '.' + suffix;
+        if (keys.indexOf(k) < 0) keys.push(k);
+      });
+      if (keys.indexOf(candidate.quoteKey) < 0) keys.push(candidate.quoteKey);
+    } else {
+      keys.push(candidate.klineKey);
+    }
+    for (let i = 0; i < keys.length; i += 1) {
+      const key = keys[i];
+      try {
+        const url = 'https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param=' +
+          encodeURIComponent(key + ',day,,,60,qfq') + '&_=' + Date.now();
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) continue;
+        const json = await res.json();
+        const data = json && json.data;
+        let node = data && data[key];
+        if (!node && data) {
+          const firstKey = Object.keys(data)[0];
+          node = firstKey ? data[firstKey] : null;
+        }
+        const rows = (node && (node.qfqday || node.day)) || [];
+        const history = [];
+        rows.forEach(function (row) {
+          if (!Array.isArray(row) || row.length < 3) return;
+          const close = Number(row[2]);
+          if (row[0] && Number.isFinite(close) && close > 0) history.push({ date: String(row[0]), close: close });
+        });
+        if (history.length >= 2) return history;
+      } catch (err) { /* try the next possible US exchange suffix */ }
+    }
+    return [];
+  }
+
+  function paintLookupSuggestions() {
+    const box = document.getElementById('stock-lookup-suggestions');
+    if (!box) return;
+    const st = state.lookup.suggestionState;
+    if (st === 'loading') {
+      box.innerHTML = '<div class="lookup-suggestion-hint">正在搜索股票…</div>';
+      box.classList.add('is-open');
+      return;
+    }
+    if (st === 'error' || st === 'empty') {
+      box.innerHTML = '<div class="lookup-suggestion-hint">' + esc(state.lookup.suggestionMessage || '没有找到匹配的股票。') + '</div>';
+      box.classList.add('is-open');
+      return;
+    }
+    if (st !== 'done' || !state.lookup.suggestions.length) {
+      box.innerHTML = '';
+      box.classList.remove('is-open');
+      return;
+    }
+    box.innerHTML = state.lookup.suggestions.map(function (c, i) {
+      return '<button type="button" class="lookup-suggestion" role="option" data-action="lookup-pick" data-index="' + i + '">' +
+        '<span class="lookup-suggestion-main"><b>' + esc(c.name) + '</b><small>' + esc(c.marketLabel + ' · ' + c.displayCode + ' · ' + c.assetLabel) + '</small></span>' +
+        '<span class="lookup-suggestion-go">查看 →</span></button>';
+    }).join('');
+    box.classList.add('is-open');
+  }
+
+  function clearLookupSuggestions() {
+    lookupSearchSeq += 1;
+    window.clearTimeout(lookupSearchTimer);
+    lookupSearchTimer = null;
+    if (state.lookup.suggestions.length || state.lookup.suggestionState !== 'idle') {
+      state.lookup.suggestions = [];
+      state.lookup.suggestionState = 'idle';
+      state.lookup.suggestionMessage = '';
+      state.lookup.lastLoadedQuery = '';
+      paintLookupSuggestions();
+    }
+  }
+
+  function onLookupInput(value) {
+    const q = String(value || '').trim();
+    state.lookup.query = value;
+    window.clearTimeout(lookupSearchTimer);
+    lookupSearchSeq += 1;
+    state.lookup.suggestions = [];
+    state.lookup.lastLoadedQuery = '';
+    if (!q) {
+      state.lookup.suggestionState = 'idle';
+      state.lookup.suggestionMessage = '';
+      paintLookupSuggestions();
+      return;
+    }
+    state.lookup.suggestionState = 'loading';
+    state.lookup.suggestionMessage = '';
+    paintLookupSuggestions();
+    lookupSearchTimer = window.setTimeout(function () {
+      performLookupSearch(q, false);
+    }, 260);
+  }
+
+  function performLookupSearch(query, submit) {
+    const q = String(query || '').trim();
+    const seq = ++lookupSearchSeq;
+    state.lookup.suggestionState = 'loading';
+    state.lookup.suggestionMessage = '';
+    state.lookup.suggestions = [];
+    state.lookup.lastLoadedQuery = '';
+    paintLookupSuggestions();
+    window.v_hint = '';
+    const script = document.createElement('script');
+    let finished = false;
+    const timer = window.setTimeout(function () { finish(null, true); }, 8000);
+    function finish(raw, failed) {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timer);
+      script.remove();
+      if (seq !== lookupSearchSeq) return;
+      const items = failed ? [] : parseSmartboxHint(raw);
+      if (!items.length) {
+        if (submit) {
+          const fallback = fallbackCandidateFromQuery(q);
+          if (fallback) {
+            state.lookup.suggestionState = 'idle';
+            paintLookupSuggestions();
+            openLookupModal(fallback);
+            return;
+          }
+        }
+        state.lookup.suggestionState = failed ? 'error' : 'empty';
+        state.lookup.suggestionMessage = failed
+          ? '搜索服务暂时连不上，可以直接输入 6 位 A 股代码或 5 位港股代码再试。'
+          : '没找到匹配的股票或 ETF，换个名称或代码试试（例如 600519、贵州茅台、02228、AAPL）。';
+        paintLookupSuggestions();
+        return;
+      }
+      state.lookup.suggestions = items;
+      state.lookup.lastLoadedQuery = q;
+      if (submit) {
+        state.lookup.suggestionState = 'idle';
+        state.lookup.suggestions = [];
+        paintLookupSuggestions();
+        pickLookupCandidate(items[0]);
+      } else {
+        state.lookup.suggestionState = 'done';
+        paintLookupSuggestions();
+      }
+    }
+    script.src = 'https://smartbox.gtimg.cn/s3/?q=' + encodeURIComponent(q) + '&t=all&_=' + Date.now();
+    script.async = true;
+    script.onload = function () { finish(window.v_hint || '', false); };
+    script.onerror = function () { finish(null, true); };
+    document.head.appendChild(script);
+  }
+
+  function submitLookupSearch() {
+    const input = document.getElementById('stock-lookup-input');
+    const q = String((input ? input.value : state.lookup.query) || '').trim();
+    if (!q) {
+      state.lookup.suggestionState = 'error';
+      state.lookup.suggestionMessage = '先输入股票代码或名称，比如 600519、贵州茅台、02228、AAPL。';
+      paintLookupSuggestions();
+      if (input) input.focus();
+      return;
+    }
+    state.lookup.query = q;
+    if (state.lookup.lastLoadedQuery === q && state.lookup.suggestions.length) {
+      pickLookupCandidate(state.lookup.suggestions[0]);
+      return;
+    }
+    performLookupSearch(q, true);
+  }
+
+  function pickLookupCandidate(candidate) {
+    if (!candidate) return;
+    state.lookup.query = candidate.name + '（' + candidate.displayCode + '）';
+    const input = document.getElementById('stock-lookup-input');
+    if (input) input.value = state.lookup.query;
+    lookupSearchSeq += 1;
+    window.clearTimeout(lookupSearchTimer);
+    state.lookup.suggestions = [];
+    state.lookup.suggestionState = 'idle';
+    state.lookup.suggestionMessage = '';
+    state.lookup.lastLoadedQuery = '';
+    paintLookupSuggestions();
+    openLookupModal(candidate);
+  }
+
+  function fetchLookupNews(candidate) {
+    return new Promise(function (resolve) {
+      const cbName = '__zhLookupNews' + Date.now() + '_' + (++lookupNewsSeq);
+      let finished = false;
+      const name = String(candidate.name || '').replace(/公司$/, '');
+      const keyword = candidate.market === 'us'
+        ? (name + '公司')
+        : (candidate.name + ' ' + candidate.displayCode);
+      const param = {
+        uid: '',
+        keyword: keyword,
+        type: ['cmsArticleWebOld'],
+        client: 'web',
+        clientType: 'web',
+        clientVersion: 'curr',
+        param: {
+          cmsArticleWebOld: {
+            searchScope: 'default',
+            sort: 'default',
+            pageIndex: 1,
+            pageSize: 10,
+            preTag: '',
+            postTag: '',
+          },
+        },
+      };
+      const script = document.createElement('script');
+      const finish = function (payload) {
+        if (finished) return;
+        finished = true;
+        window.clearTimeout(timer);
+        try { delete window[cbName]; } catch (err) { window[cbName] = undefined; }
+        script.remove();
+        if (!payload) {
+          resolve({ ok: false, items: [] });
+          return;
+        }
+        const list = payload && payload.result && payload.result.cmsArticleWebOld;
+        if (!Array.isArray(list)) {
+          resolve({ ok: true, items: [] });
+          return;
+        }
+        const items = [];
+        const seen = {};
+        list.forEach(function (it) {
+          const title = String(it.title || '').replace(/\s+/g, ' ').trim();
+          const url = safeUrl(it.url || '');
+          if (!title || url === '#' || seen[title]) return;
+          seen[title] = true;
+          const rawDate = String(it.date || '').trim();
+          const snippet = truncateText(String(it.content || '').replace(/\s+/g, ' ').trim(), 120);
+          items.push({
+            title: title,
+            url: url,
+            source: String(it.mediaName || '东方财富资讯').trim(),
+            snippet: snippet,
+            sortDate: rawDate,
+            published_at: rawDate ? rawDate.replace(' ', 'T') : '',
+          });
+        });
+        items.sort(function (a, b) { return String(b.sortDate).localeCompare(String(a.sortDate)); });
+        resolve({ ok: true, items: items.slice(0, 8) });
+      };
+      const timer = window.setTimeout(function () { finish(null); }, 8000);
+      window[cbName] = finish;
+      script.src = 'https://search-api-web.eastmoney.com/search/jsonp?cb=' + cbName +
+        '&param=' + encodeURIComponent(JSON.stringify(param));
+      script.async = true;
+      script.onerror = function () { finish(null); };
+      document.head.appendChild(script);
+    });
+  }
+
+  async function fetchLookupAnnouncements(candidate) {
+    const url = 'https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=6&page_index=1&ann_type=A&client_source=web&stock_list=' +
+      encodeURIComponent(candidate.displayCode);
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json();
+    const list = json && json.data && json.data.list;
+    if (!Array.isArray(list)) return [];
+    return list.map(function (it) {
+      const artCode = String(it.art_code || '').trim();
+      if (!artCode) return null;
+      const stockCode = (it.codes && it.codes[0] && it.codes[0].stock_code) || candidate.displayCode;
+      const column = (it.columns && it.columns[0] && it.columns[0].column_name) || '公告';
+      const rawDate = String(it.notice_date || it.display_time || '').trim().slice(0, 19);
+      return {
+        title: String(it.title || '公司公告').replace(/\s+/g, ' ').trim(),
+        url: 'https://data.eastmoney.com/notices/detail/' + encodeURIComponent(stockCode) + '/' + encodeURIComponent(artCode) + '.html',
+        source: '东方财富公告',
+        tag: column,
+        published_at: rawDate ? rawDate.replace(' ', 'T') : '',
+      };
+    }).filter(Boolean).slice(0, 5);
+  }
+
+  async function openLookupModal(candidate) {
+    const token = ++lookupModalSeq;
+    state.lookup.modal = {
+      candidate: candidate,
+      status: 'loading',
+      quote: null,
+      history: [],
+      error: '',
+      newsStatus: 'loading',
+      news: [],
+      announcements: [],
+      annStatus: isCNMarket(candidate.market) ? 'loading' : 'idle',
+    };
+    paintLookupModal();
+    document.body.classList.add('lookup-open');
+    window.setTimeout(function () {
+      const closeBtn = document.querySelector('.lookup-modal-close');
+      if (closeBtn) closeBtn.focus();
+    }, 30);
+
+    fetchLookupNews(candidate).then(function (res) {
+      if (token !== lookupModalSeq || !state.lookup.modal) return;
+      if (res && res.ok) {
+        state.lookup.modal.news = res.items;
+        state.lookup.modal.newsStatus = 'done';
+      } else {
+        state.lookup.modal.newsStatus = 'error';
+      }
+      paintLookupModal();
+    });
+    if (isCNMarket(candidate.market)) {
+      fetchLookupAnnouncements(candidate).then(function (items) {
+        if (token !== lookupModalSeq || !state.lookup.modal) return;
+        state.lookup.modal.announcements = items || [];
+        state.lookup.modal.annStatus = 'done';
+        if (state.lookup.modal.announcements.length) paintLookupModal();
+      }).catch(function () {
+        if (token !== lookupModalSeq || !state.lookup.modal) return;
+        state.lookup.modal.annStatus = 'error';
+      });
+    }
+
+    try {
+      const results = await Promise.all([
+        fetchLookupQuote(candidate).catch(function (err) { return { __error: err }; }),
+        fetchLookupKline(candidate).catch(function () { return []; }),
+      ]);
+      if (token !== lookupModalSeq || !state.lookup.modal) return;
+      const quoteResult = results[0];
+      const history = Array.isArray(results[1]) ? results[1] : [];
+      if (quoteResult && !quoteResult.__error) {
+        state.lookup.modal.quote = quoteResult;
+        state.lookup.modal.status = 'done';
+        state.lookup.modal.error = '';
+        if (quoteResult.name) state.lookup.modal.candidate.name = quoteResult.name;
+      } else {
+        state.lookup.modal.status = 'error';
+        state.lookup.modal.error = '行情获取失败，可能是网络暂时不通或数据源没有返回这只股票。';
+      }
+      state.lookup.modal.history = history;
+      paintLookupModal();
+    } catch (err) {
+      if (token !== lookupModalSeq || !state.lookup.modal) return;
+      state.lookup.modal.status = 'error';
+      state.lookup.modal.error = '行情获取失败，请稍后重试。';
+      paintLookupModal();
+    }
+  }
+
+  function closeLookupModal() {
+    if (!state.lookup.modal) return;
+    lookupModalSeq += 1;
+    state.lookup.modal = null;
+    if (lookupRoot) lookupRoot.innerHTML = '';
+    document.body.classList.remove('lookup-open');
+    const input = document.getElementById('stock-lookup-input');
+    if (input && state.tab === 'stocks') {
+      try { input.focus({ preventScroll: true }); } catch (err) { input.focus(); }
+    }
+  }
+
+  function lookupNewsItemHtml(item) {
+    return '<article class="lookup-news-item">' +
+      '<a class="lookup-news-title" href="' + safeUrl(item.url) + '" target="_blank" rel="noopener noreferrer">' + esc(item.title) + ' ↗</a>' +
+      (item.snippet ? '<p class="lookup-news-snippet">' + esc(item.snippet) + '</p>' : '') +
+      '<div class="lookup-news-meta"><span>来源：' + esc(item.source || '未标注') + '</span>' +
+      (item.tag ? '<span>' + esc(item.tag) + '</span>' : '') +
+      '<span>' + esc(fmtPublished(item)) + '</span></div>' +
+      '</article>';
+  }
+
+  function renderLookupNewsSection(m) {
+    let html = '';
+    if (m.annStatus === 'loading') {
+      html += '<h3 class="lookup-section-title">最新公告</h3><p class="lookup-inline-hint">正在读取最新公告…</p>';
+    } else if (m.announcements && m.announcements.length) {
+      html += '<h3 class="lookup-section-title">最新公告<span class="lookup-count">' + m.announcements.length + ' 条</span></h3>' +
+        '<div class="lookup-news-list">' + m.announcements.map(lookupNewsItemHtml).join('') + '</div>';
+    }
+    html += '<h3 class="lookup-section-title">相关新闻' +
+      (m.newsStatus === 'done' ? '<span class="lookup-count">' + (m.news || []).length + ' 条</span>' : '') + '</h3>';
+    if (m.newsStatus === 'loading') {
+      html += '<p class="lookup-inline-hint">正在读取相关新闻…</p>';
+    } else if (m.newsStatus === 'error') {
+      html += '<p class="lookup-inline-hint">相关新闻暂时没有读取出来，可以关闭后重新查询。</p>';
+    } else if (!m.news || !m.news.length) {
+      html += '<p class="lookup-inline-hint">暂时没有搜到这只股票的相关新闻。</p>';
+    } else {
+      html += '<div class="lookup-news-list">' + m.news.map(lookupNewsItemHtml).join('') + '</div>';
+    }
+    return html;
+  }
+
+  function renderLookupModal() {
+    const m = state.lookup.modal;
+    if (!m) return '';
+    const c = m.candidate;
+    const serverStock = findServerStockForCandidate(c);
+    const hidden = serverStock ? isServerStockHidden(serverStock.symbol) : false;
+    const inLocal = findLocalWatchIndex(c) >= 0;
+    const inWatchlist = serverStock ? !hidden : inLocal;
+    let bodyHtml = '';
+    if (m.status === 'loading') {
+      bodyHtml = '<div class="lookup-loading"><div class="loading-ring" aria-hidden="true"></div><p>正在读取最新行情、走势和相关新闻…</p></div>';
+    } else if (m.status === 'error') {
+      bodyHtml = '<div class="lookup-error"><strong>行情暂时没有查出来</strong><p>' + esc(m.error || '请检查网络后重试。') + '</p>' +
+        '<button type="button" class="lookup-retry-btn" data-action="lookup-retry">重新查询</button></div>';
+    } else if (m.quote) {
+      const q = m.quote;
+      const ccy = currencyLabel(q.currency);
+      const digits = (c.isEtf || (isNum(q.price) && Math.abs(Number(q.price)) < 10)) ? 3 : 2;
+      const dir = dirClass(q.change_pct);
+      const chartS = c.isEtf ? 'etf' : 'stock';
+      const metrics = [
+        ['昨收', isNum(q.prev_close) ? fmtNum(q.prev_close, digits) : '—'],
+        ['今开', isNum(q.open) ? fmtNum(q.open, digits) : '—'],
+        ['最高', isNum(q.high) ? fmtNum(q.high, digits) : '—'],
+        ['最低', isNum(q.low) ? fmtNum(q.low, digits) : '—'],
+        ['成交量', isNum(q.volume) ? fmtBig(q.volume) + (q.volume_unit || '') : '—'],
+        ['成交额', isNum(q.amount) ? fmtBig(q.amount) + ccy : '—'],
+        ['换手率', isNum(q.turnover_pct) ? Number(q.turnover_pct).toFixed(2) + '%' : '—'],
+        ['振幅', isNum(q.amplitude_pct) ? Number(q.amplitude_pct).toFixed(2) + '%' : '—'],
+        ['市盈率', isNum(q.pe) ? fmtNum(q.pe) : '—'],
+        ['市净率', isNum(q.pb) ? fmtNum(q.pb) : '—'],
+        ['总市值', isNum(q.market_cap) ? fmtBig(q.market_cap) + ccy : '—'],
+        ['市场', c.marketLabel + (c.isEtf ? ' · ETF' : '')],
+      ];
+      const metricsHtml = '<div class="metrics-grid lookup-metrics">' + metrics.map(function (pair) {
+        return '<div class="metric"><span>' + esc(pair[0]) + '</span><b>' + esc(pair[1]) + '</b></div>';
+      }).join('') + '</div>';
+      let chartHtml = '';
+      if (m.history && m.history.length >= 2) {
+        chartHtml = '<h3 class="lookup-section-title">近 60 个交易日走势</h3>' +
+          '<div class="lookup-chart-wrap">' + priceChartSvg(m.history, 'lookupAreaFill') + '</div>' +
+          chartStats(m.history, { asset_type: chartS, quote: { price: q.price } });
+      } else {
+        chartHtml = '<h3 class="lookup-section-title">近 60 个交易日走势</h3><p class="lookup-inline-hint">这只股票暂时没有可用走势数据，最新行情仍可查看。</p>';
+      }
+      bodyHtml = '<div class="lookup-quote-block">' +
+        '<div class="lookup-price ' + dir + '">' + fmtNum(q.price, digits) + '<small>' + esc(ccy) + '</small></div>' +
+        '<div class="lookup-change ' + dir + '">' + fmtSigned(q.change, digits) + ' ' + esc(ccy) + ' · ' + fmtPct(q.change_pct) + '</div>' +
+        '<div class="lookup-asof">行情时间：' + esc(q.as_of || '未标注') + ' · 来源：腾讯行情</div>' +
+        '</div>' + metricsHtml + chartHtml +
+        renderLookupNewsSection(m) +
+        '<div class="lookup-foot"><p>行情与走势来自腾讯行情公开接口，新闻与公告来自东方财富公开搜索/公告接口，可能有延迟或口径差异，仅作信息参考，不构成投资建议。</p>' +
+        '<a href="' + safeUrl(q.source_url) + '" target="_blank" rel="noopener noreferrer">查看腾讯行情页面 ↗</a></div>';
+    }
+    const actionParts = [];
+    if (serverStock && !hidden) {
+      actionParts.push('<button type="button" class="lookup-open-watched-btn" data-action="lookup-open-watched" data-symbol="' + esc(serverStock.symbol) + '">查看完整自选股详情 →</button>');
+    }
+    actionParts.push('<button type="button" class="lookup-watch-btn ' + (inWatchlist ? 'is-remove' : 'is-add') + '" data-action="' + (inWatchlist ? 'lookup-watch-remove' : 'lookup-watch-add') + '">' +
+      (inWatchlist ? '从自选股删除' : '＋ 加入自选股') + '</button>');
+    const actionsHtml = '<div class="lookup-actions">' + actionParts.join('') + '</div>';
+    let noteText;
+    if (serverStock) {
+      noteText = hidden
+        ? '已从本机自选股隐藏；点“＋ 加入自选股”即可恢复显示。'
+        : '这只股票已在自选股里，可以点“查看完整自选股详情”看它的完整日报与全部资讯；也可以从自选股删除。';
+    } else if (inLocal) {
+      noteText = '已加入本机自选；点左侧“本机自选”可随时打开。自选保存在当前浏览器，换设备不会同步。';
+    } else {
+      noteText = '加入自选股后会出现在左侧“本机自选”里，随时打开看行情和新闻；保存在当前浏览器，换设备不会同步。';
+    }
+    return '<div class="lookup-overlay" data-action="lookup-overlay" role="presentation">' +
+      '<div class="lookup-dialog" role="dialog" aria-modal="true" aria-labelledby="lookup-dialog-title">' +
+      '<button type="button" class="lookup-modal-close" data-action="lookup-close" aria-label="关闭查询结果">×</button>' +
+      '<div class="lookup-head">' +
+      '<div class="lookup-title-wrap">' +
+      '<div class="lookup-kicker">行情与相关资讯</div>' +
+      '<h2 class="lookup-title" id="lookup-dialog-title">' + esc(c.name) + '</h2>' +
+      '<div class="lookup-code-line"><span>' + esc(c.marketLabel + ' · ' + c.displayCode + ' · ' + c.assetLabel) + '</span>' +
+      (inWatchlist ? '<span class="lookup-watched-chip">已在自选股</span>' : '') +
+      (serverStock && hidden ? '<span class="lookup-watched-chip is-hidden">已从自选股隐藏</span>' : '') +
+      '</div>' +
+      '</div>' +
+      '</div>' +
+      '<div class="lookup-body">' + bodyHtml + '</div>' +
+      actionsHtml +
+      '<p class="lookup-note">' + esc(noteText) + '</p>' +
+      '</div></div>';
+  }
+
+  function paintLookupModal() {
+    if (!lookupRoot) return;
+    if (!state.lookup.modal) {
+      lookupRoot.innerHTML = '';
+      document.body.classList.remove('lookup-open');
+      return;
+    }
+    lookupRoot.innerHTML = renderLookupModal();
   }
 
   /* ------------------------------------------------------------------
@@ -800,25 +1561,24 @@
   }
 
   function renderNews() {
-    const allScoped = collectAllItems().filter(function (i) {
+    // 股票是基础范围；分类只决定列表展示，不参与来源/分类计数，避免点分类后其他数字变 0。
+    const stockScoped = dedupeNewsItems(collectAllItems().filter(function (i) {
       if (!NEWS_CATEGORY_ORDER.includes(i.category)) return false;
-      if (state.newsCategory !== 'all' && i.category !== state.newsCategory) return false;
       if (state.newsStock !== 'all' && String(i.stock_symbol) !== String(state.newsStock)) return false;
       return true;
-    });
-    const all = dedupeNewsItems(allScoped);
+    }));
     const stocks = (state.data && state.data.stocks) || [];
 
     // First-level source filter: 监管·证券官方 / 证券权威媒体 / 快讯·综合财经 / 上市公司官网.
     const groupCounts = {};
-    all.forEach(function (i) {
+    stockScoped.forEach(function (i) {
       const g = i.source_group || 'fast';
       groupCounts[g] = (groupCounts[g] || 0) + 1;
     });
     let activeGroup = state.newsSourceGroup && state.newsSourceGroup !== 'all' ? state.newsSourceGroup : 'all';
     if (activeGroup !== 'all' && !groupCounts[activeGroup]) activeGroup = 'all';
     state.newsSourceGroup = activeGroup;
-    const groupFiltered = activeGroup === 'all' ? all : all.filter(function (i) { return (i.source_group || 'fast') === activeGroup; });
+    const groupFiltered = activeGroup === 'all' ? stockScoped : stockScoped.filter(function (i) { return (i.source_group || 'fast') === activeGroup; });
 
     // Second-level source filter: concrete websites inside the selected group.
     const siteCounts = {};
@@ -829,15 +1589,21 @@
     let activeSite = state.newsSourceSite && state.newsSourceSite !== 'all' ? state.newsSourceSite : 'all';
     if (activeGroup === 'all' || (activeSite !== 'all' && !siteCounts[activeSite])) activeSite = 'all';
     state.newsSourceSite = activeSite;
-    const categoryFiltered = activeSite === 'all' ? groupFiltered : groupFiltered.filter(function (i) {
+    const sourceFiltered = activeSite === 'all' ? groupFiltered : groupFiltered.filter(function (i) {
       return (i.source_site || i.source || '其他财经媒体') === activeSite;
     });
 
-    const shown = categoryFiltered.slice(0, state.newsLimit);
+    // 分类计数基于“股票 + 来源”筛选后的结果，不受当前选中分类影响。
     const counts = {};
-    NEWS_CATEGORY_ORDER.forEach(function (cat) { counts[cat] = allScoped.filter(function (i) { return i.category === cat; }).length; });
+    NEWS_CATEGORY_ORDER.forEach(function (cat) {
+      counts[cat] = sourceFiltered.filter(function (i) { return i.category === cat; }).length;
+    });
+    const categoryFiltered = state.newsCategory === 'all' ? sourceFiltered : sourceFiltered.filter(function (i) {
+      return i.category === state.newsCategory;
+    });
+    const shown = categoryFiltered.slice(0, state.newsLimit);
     const catChips = ['all'].concat(NEWS_CATEGORY_ORDER).map(function (cat) {
-      const label = cat === 'all' ? '全部（' + allScoped.length + '）' : (CATEGORY_LABELS[cat] || cat) + '（' + (counts[cat] || 0) + '）';
+      const label = cat === 'all' ? '全部（' + sourceFiltered.length + '）' : (CATEGORY_LABELS[cat] || cat) + '（' + (counts[cat] || 0) + '）';
       return '<button type="button" class="filter-chip ' + (state.newsCategory === cat ? 'is-active' : '') + '" data-action="news-cat" data-value="' + cat + '">' + esc(label) + '</button>';
     }).join('');
     const stockOptions = '<option value="all">全部自选股</option>' + stocks.map(function (s) {
@@ -845,8 +1611,8 @@
     }).join('');
 
     const groupLabelMap = {};
-    all.forEach(function (i) { if (i.source_group) groupLabelMap[i.source_group] = i.source_group_label || SOURCE_GROUP_LABELS[i.source_group] || i.source_group; });
-    const groupChips = ['<button type="button" class="filter-chip source-group-chip ' + (activeGroup === 'all' ? 'is-active' : '') + '" data-action="news-source-group" data-value="all">全部来源（' + all.length + '）</button>'];
+    stockScoped.forEach(function (i) { if (i.source_group) groupLabelMap[i.source_group] = i.source_group_label || SOURCE_GROUP_LABELS[i.source_group] || i.source_group; });
+    const groupChips = ['<button type="button" class="filter-chip source-group-chip ' + (activeGroup === 'all' ? 'is-active' : '') + '" data-action="news-source-group" data-value="all">全部来源（' + stockScoped.length + '）</button>'];
     SOURCE_GROUP_ORDER.forEach(function (g) {
       if (!groupCounts[g]) return;
       groupChips.push('<button type="button" class="filter-chip source-group-chip ' + (activeGroup === g ? 'is-active' : '') + '" data-action="news-source-group" data-value="' + esc(g) + '">' +
@@ -1100,10 +1866,15 @@
     else if (state.tab === 'history') html = renderHistory();
     else html = renderOverview();
     appEl.innerHTML = html;
+    if (state.tab === 'stocks' && (state.lookup.suggestions.length || state.lookup.suggestionState !== 'idle')) {
+      paintLookupSuggestions();
+    }
   }
 
   function switchTab(tab, opts) {
     const target = TABS.includes(tab) ? tab : 'overview';
+    if (state.lookup.modal) closeLookupModal();
+    if (target !== 'stocks') clearLookupSuggestions();
     state.tab = target;
     if (!(opts && opts.keepHash)) {
       try { window.history.replaceState(null, '', '#' + target); } catch (err) { /* ignore */ }
@@ -1157,6 +1928,9 @@
 
   function onDocumentClick(event) {
     if (!event.target || typeof event.target.closest !== 'function') return;
+    if (!event.target.closest('.stock-lookup') && (state.lookup.suggestions.length || state.lookup.suggestionState !== 'idle')) {
+      clearLookupSuggestions();
+    }
     const tabBtn = event.target.closest('.tab-btn[data-tab]');
     if (tabBtn) {
       switchTab(tabBtn.dataset.tab);
@@ -1243,6 +2017,74 @@
     } else if (action === 'stock-cat') {
       state.stockFilter = target.dataset.value || 'all';
       render();
+    } else if (action === 'stock-lookup-submit') {
+      submitLookupSearch();
+    } else if (action === 'lookup-open-local') {
+      const localIndex = Number(target.dataset.index);
+      const candidate = state.localWatchlist[localIndex];
+      if (candidate) openLookupModal(candidate);
+    } else if (action === 'lookup-watch-add') {
+      const modalState = state.lookup.modal;
+      if (!modalState) return;
+      const candidate = modalState.candidate;
+      const serverStock = findServerStockForCandidate(candidate);
+      if (serverStock) {
+        state.hiddenSymbols = state.hiddenSymbols.filter(function (x) { return x !== String(serverStock.symbol); });
+      } else if (findLocalWatchIndex(candidate) < 0) {
+        state.localWatchlist.push(candidate);
+      }
+      saveWatchlistPrefs();
+      if (state.tab === 'stocks') render();
+      paintLookupModal();
+    } else if (action === 'lookup-watch-remove') {
+      const modalState = state.lookup.modal;
+      if (!modalState) return;
+      const candidate = modalState.candidate;
+      const serverStock = findServerStockForCandidate(candidate);
+      if (serverStock) {
+        if (!isServerStockHidden(serverStock.symbol)) state.hiddenSymbols.push(String(serverStock.symbol));
+      } else {
+        state.localWatchlist = state.localWatchlist.filter(function (x) {
+          return !(x.market === candidate.market && x.displayCode === candidate.displayCode);
+        });
+      }
+      saveWatchlistPrefs();
+      if (state.tab === 'stocks') render();
+      paintLookupModal();
+    } else if (action === 'watch-remove') {
+      const symbol = target.dataset.symbol;
+      if (symbol && !isServerStockHidden(symbol)) state.hiddenSymbols.push(String(symbol));
+      saveWatchlistPrefs();
+      render();
+    } else if (action === 'watch-restore-all') {
+      state.hiddenSymbols = [];
+      saveWatchlistPrefs();
+      render();
+    } else if (action === 'lookup-pick') {
+      const index = Number(target.dataset.index);
+      const candidate = state.lookup.suggestions[index];
+      if (candidate) pickLookupCandidate(candidate);
+    } else if (action === 'lookup-close') {
+      closeLookupModal();
+    } else if (action === 'lookup-overlay') {
+      if (event.target === target) closeLookupModal();
+    } else if (action === 'lookup-retry') {
+      const modalState = state.lookup.modal;
+      if (modalState && modalState.candidate) openLookupModal(modalState.candidate);
+    } else if (action === 'lookup-open-watched') {
+      const symbol = target.dataset.symbol;
+      closeLookupModal();
+      if (symbol) {
+        state.roleFilter = 'all';
+        state.selectedStock = symbol;
+        state.stockFilter = 'all';
+        render();
+        const detail = document.getElementById('stock-detail');
+        if (detail) {
+          const top = detail.getBoundingClientRect().top + window.scrollY - stickyOffset();
+          window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        }
+      }
     } else if (action === 'news-cat') {
       state.newsCategory = target.dataset.value || 'all';
       state.newsLimit = NEWS_PAGE_SIZE;
@@ -1291,10 +2133,39 @@
   function onHashChange() {
     const tab = window.location.hash.replace('#', '');
     if (TABS.includes(tab) && tab !== state.tab && state.data) {
+      if (state.lookup.modal) closeLookupModal();
+      if (tab !== 'stocks') clearLookupSuggestions();
       state.tab = tab;
       syncTabs();
       render();
       window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }
+
+  function onDocumentInput(event) {
+    if (event.target && event.target.id === 'stock-lookup-input') {
+      onLookupInput(event.target.value);
+    }
+  }
+
+  function onDocumentKeydown(event) {
+    if (event.key === 'Escape') {
+      if (state.lookup.modal) { closeLookupModal(); return; }
+      if (state.lookup.suggestions.length || state.lookup.suggestionState !== 'idle') { clearLookupSuggestions(); return; }
+    }
+    if (event.key === 'Enter' && event.target && event.target.id === 'stock-lookup-input') {
+      event.preventDefault();
+      submitLookupSearch();
+      return;
+    }
+    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && event.target && event.target.closest && event.target.closest('.lookup-suggestion')) {
+      const buttons = Array.prototype.slice.call(document.querySelectorAll('.lookup-suggestion'));
+      const index = buttons.indexOf(event.target.closest('.lookup-suggestion'));
+      if (index >= 0 && buttons.length) {
+        event.preventDefault();
+        const nextIndex = (index + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+        buttons[nextIndex].focus();
+      }
     }
   }
 
@@ -1314,8 +2185,11 @@
 
   async function init() {
     initFont();
+    loadWatchlistPrefs();
     document.addEventListener('click', onDocumentClick);
     document.addEventListener('change', onDocumentChange);
+    document.addEventListener('input', onDocumentInput);
+    document.addEventListener('keydown', onDocumentKeydown);
     window.addEventListener('hashchange', onHashChange);
 
     const initialHash = window.location.hash.replace('#', '');
