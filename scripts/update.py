@@ -19,6 +19,7 @@ if str(ROOT / "scripts") not in sys.path:
 from stockbot.build import (  # noqa: E402
     audit_snapshot, collect_snapshot, load_config, save_snapshot,
 )
+from stockbot.review_pdf import generate_all_review_pdfs  # noqa: E402
 from stockbot.utils import now_bj  # noqa: E402
 
 
@@ -47,6 +48,18 @@ def main() -> int:
     print(f"[知衡] 开始更新：{now.strftime('%Y-%m-%d %H:%M:%S %Z')}（北京时间）", flush=True)
     try:
         snapshot, result = collect_snapshot(config, site_dir, now=now, logger=logger)
+        pdf_count = 0
+        if result["mode"] == "updated":
+            # Per-stock standalone PDFs are generated from the fresh snapshot and
+            # their metadata is attached before latest.json / history are written.
+            try:
+                pdf_map = generate_all_review_pdfs(snapshot, site_dir, config, logger=logger)
+                pdf_count = len(pdf_map)
+            except Exception:  # noqa: BLE001
+                print("[知衡] 个股复盘 PDF 生成失败，本次网站更新继续（页面不会出现失效的 PDF 链接）：", file=sys.stderr)
+                traceback.print_exc()
+                for item in snapshot.get("stocks") or []:
+                    item.pop("review_pdf", None)
         index = save_snapshot(snapshot, site_dir, config, mode=result["mode"], now=now)
     except Exception:  # noqa: BLE001
         print("[知衡] 更新过程出现未处理异常：", file=sys.stderr)
@@ -60,7 +73,7 @@ def main() -> int:
     total_items = ((snapshot.get("overview") or {}).get("stats") or {}).get("total_items", 0)
     print(
         f"[知衡] 完成：报告日期 {snapshot.get('report_date')}，状态 {run.get('status')}，"
-        f"股票 {len(stocks)} 只，资讯 {total_items} 条，问题 {len(status.get('issues') or [])} 项，"
+        f"股票 {len(stocks)} 只，个股复盘 PDF {pdf_count} 份，资讯 {total_items} 条，问题 {len(status.get('issues') or [])} 项，"
         f"历史日报 {index.get('total', 0)} 期",
         flush=True,
     )

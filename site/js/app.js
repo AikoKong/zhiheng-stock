@@ -104,6 +104,28 @@
     return Number(value) > 0 ? 'up' : 'down';
   }
 
+  function reviewPdfInfo(s) {
+    const pdf = s && s.review_pdf;
+    if (!pdf || !pdf.url) return null;
+    const href = safeUrl(pdf.url);
+    if (!href || href === '#') return null;
+    return {
+      href: href,
+      date: pdf.report_date || '',
+      generated: pdf.generated_label || pdf.report_date || '',
+      title: pdf.title || ((s.name || '') + '每日复盘')
+    };
+  }
+
+  function reviewPdfButtonHtml(s) {
+    const pdf = reviewPdfInfo(s);
+    if (!pdf) return '';
+    return '<a class="pdf-review-btn" href="' + pdf.href + '" target="_blank" rel="noopener noreferrer">' +
+      '<span class="pdf-review-tag">PDF</span>' +
+      '<span class="pdf-review-copy"><strong>' + esc(s.name) + ' · 每日复盘</strong><small>' + esc(pdf.generated) + ' 更新 · 独立成册</small></span>' +
+      '<span class="pdf-review-arrow" aria-hidden="true">↗</span></a>';
+  }
+
   function priceDigits(s) {
     const p = s && s.quote ? s.quote.price : null;
     return (s && s.asset_type === 'etf') || (isNum(p) && Math.abs(Number(p)) < 10) ? 3 : 2;
@@ -626,6 +648,7 @@
       '<div class="stock-badges">' + roleBadge(s) + '<span class="chip chip-cat">' + esc(s.industry || '行业未标注') + '</span>' +
       staleChip(!!q.stale, '行情沿用上次成功数据') + staleChip(!!s.history_stale, '走势图沿用上次成功数据') +
       '</div>' +
+      reviewPdfButtonHtml(s) +
       (s.profile ? '<p class="stock-profile">' + esc(s.profile) + '</p>' : '') +
       '</div>' +
       '<div class="stock-quote">' + renderStockQuote(s) + '</div>' +
@@ -696,10 +719,23 @@
       selected = stocks[0];
       state.selectedStock = selected.symbol;
     }
+    const pdfPills = stocks.map(function (s) {
+      const pdf = reviewPdfInfo(s);
+      if (!pdf) return '';
+      const shortDate = pdf.date ? pdf.date.slice(5) : '';
+      return '<a class="pdf-pill" href="' + pdf.href + '" target="_blank" rel="noopener noreferrer" title="打开 ' + esc(s.name) + ' 每日复盘 PDF">' +
+        '<span class="pdf-pill-icon">PDF</span><span>' + esc(s.name) + '</span>' +
+        (shortDate ? '<small>' + esc(shortDate) + '</small>' : '') + '<span class="pdf-pill-arrow" aria-hidden="true">↗</span></a>';
+    }).join('');
+    const pdfBar = pdfPills
+      ? '<div class="pdf-quick-bar"><div class="pdf-quick-head"><span class="section-kicker">Daily Review PDF</span><strong>每日复盘 PDF</strong><span class="pdf-quick-sub">每只股票一份独立复盘，每天自动更新</span></div>' +
+        '<div class="pdf-quick-links" aria-label="每日复盘 PDF 链接">' + pdfPills + '</div></div>'
+      : '';
     return '<div class="tab-panel"><div class="wrap">' +
       statusBanner(state.data) +
-      '<div class="tab-head"><h1>持仓与跟踪股票</h1><p>默认持仓在前、择机跟踪在后；点下方按钮可只看“持仓”或“择机跟踪”，点左侧（手机上为上方横向列表）切换股票，每只包含最新行情、60 日走势、客观事实、规则分析、利好利空依据、全部资讯与官方渠道。</p></div>' +
+      '<div class="tab-head"><h1>持仓与跟踪股票</h1><p>每只股票都有独立的每日复盘 PDF、最新行情、60 日走势、客观事实、规则分析、利好利空依据、全部资讯与官方渠道；点下方“PDF”链接或股票卡片里的绿色按钮即可查看复盘。</p></div>' +
       '<div class="chips-row role-filter-row" role="group" aria-label="按持仓或择机跟踪筛选">' + roleChips + '</div>' +
+      pdfBar +
       '<div class="stock-layout">' +
       '<aside class="stock-nav" aria-label="自选股列表">' + stocks.map(function (s) { return stockNavButton(s, selected.symbol); }).join('') + '</aside>' +
       '<div class="stock-detail" id="stock-detail">' + renderStockDetail(selected) + '</div>' +
