@@ -1845,7 +1845,7 @@ body.lookup-open > .site-footer { visibility: hidden; }
   transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 .tech-jump-btn:hover, .tech-jump-btn:focus-visible { background: var(--pine); border-color: var(--pine); color: #fff; }
-#technical-card { scroll-margin-top: 92px; }
+#technical-card { scroll-margin-top: 112px; }
 
 /* 关联因子卡片：把影响涨跌的因子摆出来，判断交给人 */
 .factor-map-card {
@@ -1873,7 +1873,7 @@ body.lookup-open > .site-footer { visibility: hidden; }
 .factor-map-ask { margin: 10px 0 0; padding: 8px 10px; background: var(--paper-2); border-radius: 8px; font-size: 0.78rem; line-height: 1.6; color: var(--ink-soft); }
 .factor-map-ask b { color: var(--pine); }
 .factor-map-note { margin: 14px 0 0; font-size: 0.78rem; color: var(--muted); line-height: 1.7; }
-#factor-map-card { scroll-margin-top: 92px; }
+#factor-map-card { scroll-margin-top: 112px; }
 @keyframes factorRise {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
