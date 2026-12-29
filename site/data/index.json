@@ -1,20 +1,20 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-29T19:57:30+08:00",
+  "updated_at": "2026-12-29T20:14:36+08:00",
   "latest": "2026-12-29",
   "total": 1,
   "entries": [
     {
       "date": "2026-12-29",
-      "generated_at": "2026-12-29T19:57:30+08:00",
-      "generated_label": "2026-12-29 19:57",
+      "generated_at": "2026-12-29T20:14:36+08:00",
+      "generated_label": "2026-12-29 20:14",
       "slot": "收盘后版",
-      "status": "partial",
-      "headline": "今日共整理 289 条公开信息：持仓 5 只、择机跟踪 2 只，以下为综合关注度最高的要点",
-      "total_items": 289,
+      "status": "ok",
+      "headline": "今日共整理 299 条公开信息：持仓 5 只、择机跟踪 2 只，以下为综合关注度最高的要点",
+      "total_items": 299,
       "watch_count": 7,
-      "positive_factors": 11,
-      "negative_factors": 2,
+      "positive_factors": 13,
+      "negative_factors": 12,
       "events": 32,
       "highlights": [
         "海天瑞声：海天瑞声关于2026年员工持股计划非交易过户完成的公告",
