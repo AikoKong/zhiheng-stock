@@ -54,6 +54,8 @@
     },
     localWatchlist: [],
     hiddenSymbols: [],
+    lastRenderedTab: '',
+    lastRenderedStock: '',
   };
 
   const appEl = document.getElementById('app');
@@ -616,6 +618,301 @@
       '<div class="quote-asof">行情时间：' + esc(fmtDateTime(q.as_of)) + esc(staleText) + '</div>';
   }
 
+  /* ------------------------------------------------------------------
+     Technical analysis card (Dow Theory + Elliott Wave helper)
+     ------------------------------------------------------------------ */
+  function technicalChartSvg(t, s) {
+    const rows = t.rows.slice(-60);
+    if (rows.length < 2) return '';
+    const offset = t.rows.length - rows.length;
+    const ma20 = t.ma20Series.slice(offset);
+    const ma60 = t.ma60Series.slice(offset);
+    const compact = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
+    const w = compact ? 430 : 640;
+    const h = compact ? 300 : 260;
+    const padL = compact ? 8 : 10;
+    const padR = compact ? 104 : 82;
+    const padT = 18, padB = 24;
+    const labelOffset = compact ? 17 : 18;
+    const labelFont = compact ? 12.5 : 10.5;
+    const pivotR = compact ? 9.5 : 9;
+    const pivotFont = compact ? 12.5 : 10.5;
+    const strokePrice = compact ? 2.7 : 2.1;
+    const strokeMa20 = compact ? 2.3 : 1.9;
+    const strokeMa60 = compact ? 2.1 : 1.8;
+    const plotW = w - padL - padR;
+    const plotH = h - padT - padB;
+    const baseY = padT + plotH;
+    const price = t.price;
+    const digits = priceDigits(s);
+    const plotLevels = [];
+    if (t.levels.supports[0]) plotLevels.push({ price: t.levels.supports[0].price, label: 'S1' });
+    if (t.levels.resistances[0]) plotLevels.push({ price: t.levels.resistances[0].price, label: 'R1' });
+    const visibleLevels = plotLevels.filter(function (lv) { return lv.price >= price * 0.8 && lv.price <= price * 1.2; });
+    const vals = rows.map(function (r) { return r.close; })
+      .concat(ma20.filter(isNum), ma60.filter(isNum), visibleLevels.map(function (lv) { return lv.price; }));
+    let min = Math.min.apply(null, vals);
+    let max = Math.max.apply(null, vals);
+    const pad = (max - min || max * 0.02 || 1) * 0.08;
+    min -= pad;
+    max += pad;
+    const range = max - min || 1;
+    function xAt(i) { return padL + (rows.length === 1 ? 0 : (i / (rows.length - 1)) * plotW); }
+    function yAt(v) { return padT + ((max - v) / range) * plotH; }
+    function pathOf(values) {
+      let d = '';
+      let started = false;
+      values.forEach(function (v, i) {
+        if (isNum(v)) {
+          d += (started ? ' L' : 'M') + xAt(i).toFixed(1) + ' ' + yAt(Number(v)).toFixed(1);
+          started = true;
+        } else {
+          started = false;
+        }
+      });
+      return d;
+    }
+    const priceVals = rows.map(function (r) { return r.close; });
+    const priceLine = pathOf(priceVals);
+    const ma20Line = pathOf(ma20);
+    const ma60Line = pathOf(ma60);
+    const area = priceLine + ' L' + xAt(rows.length - 1).toFixed(1) + ' ' + baseY.toFixed(1) + ' L' + xAt(0).toFixed(1) + ' ' + baseY.toFixed(1) + ' Z';
+    let grid = '';
+    const levelYs = visibleLevels.map(function (lv) { return yAt(lv.price); });
+    for (let i = 0; i <= 3; i += 1) {
+      const y = padT + (i / 3) * plotH;
+      const val = max - (i / 3) * range;
+      const collide = levelYs.some(function (ly) { return Math.abs(y - ly) < 15; });
+      grid += '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + y.toFixed(1) + '" stroke="#e6dfd1" stroke-width="1"></line>' +
+        (collide ? '' : '<text x="' + (w - padR + labelOffset) + '" y="' + (y + (compact ? 4.2 : 3.5)).toFixed(1) + '" fill="#6f7b75" font-size="' + labelFont + '">' + esc(fmtNum(val, digits)) + '</text>');
+    }
+    const levelSvg = visibleLevels.map(function (lv) {
+      const yy = yAt(lv.price);
+      return '<line x1="' + padL + '" y1="' + yy.toFixed(1) + '" x2="' + (w - padR) + '" y2="' + yy.toFixed(1) + '" stroke="#a9854a" stroke-width="1.1" stroke-dasharray="4 4"></line>' +
+        '<text x="' + (w - padR + labelOffset) + '" y="' + (yy + (compact ? 4.2 : 3.5)).toFixed(1) + '" fill="#98763b" font-size="' + labelFont + '" font-weight="700" paint-order="stroke" stroke="#f8f3e9" stroke-width="3">' + lv.label + ' ' + esc(fmtNum(lv.price, digits)) + '</text>';
+    }).join('');
+    const pivotSvg = (t.wave.points || []).map(function (p) {
+      const i = p.index - offset;
+      if (i < 0 || i >= rows.length) return '';
+      const cx = xAt(i);
+      const cy = yAt(p.price);
+      const fill = p.type === 'H' ? '#b8372a' : '#177553';
+      return '<g class="tech-pivot">' +
+        '<circle cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="' + pivotR + '" fill="' + fill + '" stroke="#fffdf8" stroke-width="1.5"></circle>' +
+        '<text x="' + cx.toFixed(1) + '" y="' + (cy + 0.5).toFixed(1) + '" text-anchor="middle" dominant-baseline="central" font-size="' + pivotFont + '" font-weight="700" fill="#fff">' + p.label + '</text>' +
+        '</g>';
+    }).join('');
+    return '<svg class="tech-chart-svg" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="技术面标注图：收盘价、MA20、MA60、波段高低点和支撑压力位">' +
+      '<defs><linearGradient id="techAreaFill" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="#2d6f5d" stop-opacity="0.16"></stop>' +
+      '<stop offset="100%" stop-color="#2d6f5d" stop-opacity="0.01"></stop>' +
+      '</linearGradient></defs>' +
+      grid +
+      '<path d="' + area + '" fill="url(#techAreaFill)"></path>' +
+      (ma60Line ? '<path class="tech-line tech-line-ma60" d="' + ma60Line + '" pathLength="1" fill="none" stroke="#a9854a" stroke-width="' + strokeMa60 + '" stroke-linecap="round" stroke-linejoin="round"></path>' : '') +
+      (ma20Line ? '<path class="tech-line tech-line-ma20" d="' + ma20Line + '" pathLength="1" fill="none" stroke="#2d6f5d" stroke-width="' + strokeMa20 + '" stroke-linecap="round" stroke-linejoin="round"></path>' : '') +
+      '<path class="tech-line tech-line-price" d="' + priceLine + '" pathLength="1" fill="none" stroke="#1d2a26" stroke-width="' + strokePrice + '" stroke-linecap="round" stroke-linejoin="round"></path>' +
+      levelSvg +
+      '<line x1="' + padL + '" y1="' + yAt(price).toFixed(1) + '" x2="' + (w - padR) + '" y2="' + yAt(price).toFixed(1) + '" stroke="#1d2a26" stroke-opacity="0.38" stroke-width="1" stroke-dasharray="2 4"></line>' +
+      pivotSvg +
+      '</svg>';
+  }
+
+  function buildTechnicalConclusion(t, pfmt) {
+    const dow = t.dow;
+    const wave = t.wave;
+    const fib = wave.fib;
+    const dowText = '道氏理论：当前主要趋势为「' + dow.label + '」' + (dow.qualifier ? '（' + dow.qualifier + '）' : '') + '，' + dow.sub + '。' + dow.summary;
+    let waveText = '波浪理论（ZigZag ' + t.zigPct + '% 自动划分，近 ' + t.bars + ' 个交易日）：' + wave.label + '。' + wave.position;
+    if (fib) {
+      waveText += '斐波那契：以 60 日' + (fib.direction === 'up' ? '低点 ' + pfmt(fib.low.price) + '（' + String(fib.low.date).slice(5) + '）到高点 ' + pfmt(fib.high.price) + '（' + String(fib.high.date).slice(5) + '）' : '高点 ' + pfmt(fib.high.price) + '（' + String(fib.high.date).slice(5) + '）到低点 ' + pfmt(fib.low.price) + '（' + String(fib.low.date).slice(5) + '）') + '为基准，现价处于' + fib.zone + '（' + (fib.ratio * 100).toFixed(1) + '% 位置）。';
+    }
+    if (wave.ruleNote) waveText += wave.ruleNote;
+    const s1 = t.levels.supports[0];
+    const r1 = t.levels.resistances[0];
+    const levelBits = [];
+    if (s1) levelBits.push('下方最近支撑 ' + pfmt(s1.price) + '（' + s1.label + '，距现价 ' + fmtPct((s1.price / t.price - 1) * 100) + '）');
+    if (r1) levelBits.push('上方最近压力 ' + pfmt(r1.price) + '（' + r1.label + '，距现价 ' + fmtPct((r1.price / t.price - 1) * 100) + '）');
+    if (!levelBits.length) levelBits.push('现价处于近期高低点之间，暂无明显近端支撑/压力');
+    const indText = '指标与量价：9 项技术条件中 ' + t.signals.bull + ' 项偏多、' + t.signals.bear + ' 项偏空、' + t.signals.neutral + ' 项中性（综合：' + t.signals.label + '）。' + levelBits.join('；') + '。';
+    return { dow: dowText, wave: waveText, ind: indText };
+  }
+
+  function renderTechnicalCard(s) {
+    if (!window.ZhTechnical || typeof window.ZhTechnical.calcTechnical !== 'function') return '';
+    const t = window.ZhTechnical.calcTechnical(s.history, s.quote, { asset_type: s.asset_type });
+    if (!t || !t.ok) {
+      return '<div class="card technical-card"><div class="tech-head"><div><div class="tech-kicker">Technical Analysis</div><h3 class="tech-title">技术面研判</h3></div></div><p class="tech-disclaimer">' + esc((t && t.reason) || '历史行情不足，暂不做技术分析。') + '</p></div>';
+    }
+    const pfmt = function (v) { return fmtPrice(v, s); };
+    const md = function (date) { return String(date || '').slice(5, 10); };
+    const biasClass = t.signals.key === 'strong' ? 'up' : t.signals.key === 'weak' ? 'down' : 'flat';
+    const dowTone = t.dow.tone === 'up' ? 'up' : t.dow.tone === 'down' ? 'down' : 'flat';
+    const waveTone = t.wave.tone === 'up' ? 'up' : t.wave.tone === 'down' ? 'down' : 'flat';
+    const s1 = t.levels.supports[0] || null;
+    const r1 = t.levels.resistances[0] || null;
+    const conclusions = buildTechnicalConclusion(t, pfmt);
+
+    const tileBias = '<div class="tech-tile tech-tile-bias">' +
+      '<span class="tech-tile-label">综合技术面</span>' +
+      '<b class="tech-tile-big ' + biasClass + '">' + esc(t.signals.label) + '</b>' +
+      '<p>' + t.signals.bull + ' 项偏多 · ' + t.signals.bear + ' 项偏空 · ' + t.signals.neutral + ' 项中性（共 ' + t.signals.total + ' 项条件）</p>' +
+      '</div>';
+    const tileDow = '<div class="tech-tile">' +
+      '<span class="tech-tile-label">道氏理论 · 趋势</span>' +
+      '<b class="tech-tile-big ' + dowTone + '">' + esc(t.dow.label) + '</b>' +
+      '<p>' + esc(t.dow.sub) + (t.dow.qualifier ? ' · ' + esc(t.dow.qualifier) : '') + '</p>' +
+      '</div>';
+    const tileWave = '<div class="tech-tile tech-tile-wave">' +
+      '<span class="tech-tile-label">波浪理论 · 自动波段定位</span>' +
+      '<b class="tech-tile-big tech-tile-wave-label ' + waveTone + '">' + esc(t.wave.label) + '</b>' +
+      '<p>' + esc(t.wave.ruleNote) + '</p>' +
+      '</div>';
+    const levelPair = '<div class="tech-tile tech-tile-levels">' +
+      '<span class="tech-tile-label">关键价位 · 距现价</span>' +
+      '<div class="tech-level-pair">' +
+      '<div><span>下方支撑 S1</span><b>' + (s1 ? esc(pfmt(s1.price)) : '—') + '</b><small>' + (s1 ? esc(fmtPct((s1.price / t.price - 1) * 100)) + ' · ' + esc(s1.label) : '暂无近端支撑') + '</small></div>' +
+      '<div><span>上方压力 R1</span><b>' + (r1 ? esc(pfmt(r1.price)) : '—') + '</b><small>' + (r1 ? esc(fmtPct((r1.price / t.price - 1) * 100)) + ' · ' + esc(r1.label) : '暂无近端压力') + '</small></div>' +
+      '</div></div>';
+
+    const chartHtml = technicalChartSvg(t, s);
+    const guide = '<p class="tech-chart-desc"><b>图中线条与标注怎么看：</b>深色粗线是<b>收盘价</b>；绿色线是 <b>MA20</b>（近 20 个交易日平均成本，看短中期趋势）；金色线是 <b>MA60</b>（近 60 个交易日平均成本，看中期趋势）；虚线 <b>S1 / R1</b> 是下方支撑位 / 上方压力位；圆点 <b>①–⑥</b> 是按时间从左到右自动识别的波段高点（红底）和低点（绿底），<b>编号只是先后顺序，不是固定浪号</b>，每个点的含义在下方逐条解释。</p>';
+    const legend = '<div class="tech-legend">' +
+      '<span><i class="tech-lg tech-lg-price"></i>收盘价</span>' +
+      '<span><i class="tech-lg tech-lg-ma20"></i>MA20（20日均线）</span>' +
+      '<span><i class="tech-lg tech-lg-ma60"></i>MA60（60日均线）</span>' +
+      '<span><i class="tech-lg tech-lg-high"></i>波段高点 ①–⑥</span>' +
+      '<span><i class="tech-lg tech-lg-low"></i>波段低点 ①–⑥</span>' +
+      '<span><i class="tech-lg tech-lg-level"></i>S1/R1 支撑压力</span>' +
+      '</div>';
+
+    const pointItems = (t.wave.points || []).map(function (p) {
+      const isLast = p === t.wave.points[t.wave.points.length - 1];
+      let extra = '';
+      if (isLast) {
+        const lastDiff = (t.price / p.price - 1) * 100;
+        extra = Math.abs(lastDiff) < 0.005
+          ? '；现价 ' + pfmt(t.price) + '，与图中' + p.label + '点基本持平'
+          : '；现价 ' + pfmt(t.price) + '（较图中' + p.label + '点 ' + fmtPct(lastDiff) + '）';
+      }
+      return '<li class="tech-point-item">' +
+        '<span class="tech-point-no ' + (p.type === 'H' ? 'is-high' : 'is-low') + '">' + esc(p.label) + '</span>' +
+        '<div><b>' + esc(md(p.date)) + ' ' + esc(p.typeLabel) + ' ' + esc(pfmt(p.price)) + '</b>' +
+        '<span>' + esc(p.explain) + esc(extra) + '</span></div>' +
+        '</li>';
+    }).join('');
+    const pointsHtml = pointItems
+      ? '<div class="tech-points"><h4>图中标注点逐条解释 <span>按时间从左到右 · 编号只是顺序，不是固定浪号</span></h4><ol class="tech-point-list">' + pointItems + '</ol></div>'
+      : '';
+
+    const highsText = t.dow.lastHigh ? (md(t.dow.prevHigh ? t.dow.prevHigh.date : t.dow.lastHigh.date) + ' ' + pfmt(t.dow.prevHigh ? t.dow.prevHigh.price : t.dow.lastHigh.price) + ' → ' + md(t.dow.lastHigh.date) + ' ' + pfmt(t.dow.lastHigh.price)) : '样本不足';
+    const lowsText = t.dow.lastLow ? (md(t.dow.prevLow ? t.dow.prevLow.date : t.dow.lastLow.date) + ' ' + pfmt(t.dow.prevLow ? t.dow.prevLow.price : t.dow.lastLow.price) + ' → ' + md(t.dow.lastLow.date) + ' ' + pfmt(t.dow.lastLow.price)) : '样本不足';
+    const dowBlock = '<div class="tech-detail-block">' +
+      '<h4>道氏理论 · 高低点结构</h4>' +
+      '<div class="tech-kv-list">' +
+      '<div><span>近期高点</span><b>' + esc(highsText) + '</b></div>' +
+      '<div><span>近期低点</span><b>' + esc(lowsText) + '</b></div>' +
+      '<div><span>高点状态</span><b class="' + (t.dow.hh ? 'up' : t.dow.hh === false ? 'down' : 'flat') + '">' + (t.dow.hh === true ? '高点抬高（HH）' : t.dow.hh === false ? '高点未抬高（LH）' : '样本不足') + '</b></div>' +
+      '<div><span>低点状态</span><b class="' + (t.dow.hl ? 'up' : t.dow.hl === false ? 'down' : 'flat') + '">' + (t.dow.hl === true ? '低点抬高（HL）' : t.dow.hl === false ? '低点未抬高（LL）' : '样本不足') + '</b></div>' +
+      '<div><span>量价确认</span><b>' + esc(t.dow.summary.split('；量价：').pop() || '—') + '</b></div>' +
+      '</div>' +
+      '<p class="tech-note">道氏理论用「依次抬高的高点 / 低点」判断趋势：高点、低点同步抬高＝上升趋势；同步降低＝下降趋势；一高一低＝震荡整理。MA60 用来观察中期趋势是否配合。</p>' +
+      '</div>';
+
+    let fibBlock = '<div class="tech-detail-block"><h4>波浪理论 · 斐波那契回撤</h4>';
+    if (t.wave.fib) {
+      const f = t.wave.fib;
+      const fibLevels = f.levels.map(function (lv) {
+        return '<div class="tech-fib-item"><span>' + esc(lv.label) + '</span><b>' + esc(pfmt(lv.price)) + '</b></div>';
+      }).join('');
+      const ext = f.extensions && f.extensions.length ? '<div class="tech-fib-ext"><span>' + esc(f.extensions[0].label) + '</span><b>' + esc(pfmt(f.extensions[0].price)) + '</b></div>' : '';
+      fibBlock += '<p class="tech-fib-base">基准区间：' + (f.direction === 'up'
+        ? '60 日低点 <b>' + esc(pfmt(f.low.price)) + '</b>（' + esc(md(f.low.date)) + '） → 高点 <b>' + esc(pfmt(f.high.price)) + '</b>（' + esc(md(f.high.date)) + '）'
+        : '60 日高点 <b>' + esc(pfmt(f.high.price)) + '</b>（' + esc(md(f.high.date)) + '） → 低点 <b>' + esc(pfmt(f.low.price)) + '</b>（' + esc(md(f.low.date)) + '）') + '</p>' +
+        '<p class="tech-fib-zone">当前处于 <b>' + esc(f.zone) + '</b>（' + (f.ratio * 100).toFixed(1) + '% 位置）</p>' +
+        '<div class="tech-fib-grid">' + fibLevels + ext + '</div>' +
+        '<p class="tech-note">' + (f.direction === 'up'
+          ? '上涨波段中，回撤越浅（0.236–0.382）代表多头越强；回撤 0.382–0.618 为黄金回撤区；超过 0.786 说明回撤过深、原上升结构偏弱。'
+          : '下跌波段中，反弹越弱（0.236 以下）代表空头越强；反弹 0.382–0.618 为黄金反弹区；超过 0.786 说明反弹较强、原下跌结构偏弱。') + '</p>';
+    } else {
+      fibBlock += '<p class="tech-note">历史数据不足，暂无法计算斐波那契回撤位。</p>';
+    }
+    fibBlock += '</div>';
+
+    const macdState = t.macd.cross ? t.macd.cross + '，' : '';
+    const indGrid = '<div class="tech-ind-grid">' +
+      '<div class="tech-ind"><span>均线（MA）</span><b>MA5 ' + esc(fmtNum(t.ma5, priceDigits(s))) + ' · MA10 ' + esc(fmtNum(t.ma10, priceDigits(s))) + '</b><small>MA20 ' + esc(fmtNum(t.ma20, priceDigits(s))) + ' · MA60 ' + esc(fmtNum(t.ma60, priceDigits(s))) + '</small></div>' +
+      '<div class="tech-ind"><span>MACD（12,26,9）</span><b>DIF ' + esc(fmtNum(t.macd.dif, 3)) + ' / DEA ' + esc(fmtNum(t.macd.dea, 3)) + '</b><small>' + esc(macdState) + '柱值 ' + esc(fmtNum(t.macd.hist, 3)) + ' · ' + esc(t.macd.state) + '</small></div>' +
+      '<div class="tech-ind"><span>RSI（14）</span><b>' + esc(fmtNum(t.rsi, 1)) + '</b><small>' + esc((t.signals.list.find(function (x) { return x.name === 'RSI14'; }) || {}).value || '—') + '</small></div>' +
+      '<div class="tech-ind"><span>KDJ（9,3,3）</span><b>K ' + esc(fmtNum(t.kdj.k, 1)) + ' / D ' + esc(fmtNum(t.kdj.d, 1)) + ' / J ' + esc(fmtNum(t.kdj.j, 1)) + '</b><small>' + esc(t.kdj.cross || (t.kdj.k > t.kdj.d ? 'K 在 D 上方' : 'K 在 D 下方')) + '</small></div>' +
+      '<div class="tech-ind"><span>BOLL（20,2）</span><b>上 ' + esc(fmtNum(t.boll.upper, priceDigits(s))) + ' / 中 ' + esc(fmtNum(t.boll.mid, priceDigits(s))) + ' / 下 ' + esc(fmtNum(t.boll.lower, priceDigits(s))) + '</b><small>%B ' + (t.boll.pos * 100).toFixed(0) + '%</small></div>' +
+      '<div class="tech-ind"><span>ATR（14） / 量能</span><b>ATR ' + esc(fmtNum(t.atr.value, priceDigits(s))) + '（' + t.atr.pct.toFixed(1) + '%）</b><small>成交量 / 20日均量 = ' + (isNum(t.volume.ratio) ? t.volume.ratio.toFixed(2) : '—') + '</small></div>' +
+      '</div>';
+
+    const signalRows = t.signals.list.map(function (sig) {
+      const cls = sig.state === 'bull' ? 'up' : sig.state === 'bear' ? 'down' : 'flat';
+      const label = sig.state === 'bull' ? '偏多' : sig.state === 'bear' ? '偏空' : '中性';
+      return '<li class="tech-signal ' + cls + '"><span>' + esc(sig.name) + '</span><b>' + label + '</b><small>' + esc(sig.text) + '</small></li>';
+    }).join('');
+    const signalBlock = '<div class="tech-signals"><h4>技术条件逐项核对 <span>共 ' + t.signals.total + ' 项 · 仅作规则化参考</span></h4><ul class="tech-signal-grid">' + signalRows + '</ul></div>';
+
+    const supportRows = t.levels.supports.length
+      ? t.levels.supports.map(function (lv, i) {
+        return '<li><span class="tech-lv-tag">S' + (i + 1) + '</span><b>' + esc(pfmt(lv.price)) + '</b><small>' + esc(fmtPct((lv.price / t.price - 1) * 100)) + ' · ' + esc(lv.label) + '</small></li>';
+      }).join('')
+      : '<li><span class="tech-lv-tag">S1</span><b>—</b><small>下方暂无近端支撑</small></li>';
+    const resistanceRows = t.levels.resistances.length
+      ? t.levels.resistances.map(function (lv, i) {
+        return '<li><span class="tech-lv-tag">R' + (i + 1) + '</span><b>' + esc(pfmt(lv.price)) + '</b><small>' + esc(fmtPct((lv.price / t.price - 1) * 100)) + ' · ' + esc(lv.label) + '</small></li>';
+      }).join('')
+      : '<li><span class="tech-lv-tag">R1</span><b>—</b><small>上方暂无近端压力（接近新高）</small></li>';
+    const obs = [];
+    if (r1) obs.push('<li><b>转强观察：</b>收盘站上 ' + esc(pfmt(r1.price)) + '（R1，' + esc(r1.label) + '），且成交量达到 20 日均量 1.2 倍以上；若只缩量触及，先按压力看待。</li>');
+    else obs.push('<li><b>转强观察：</b>当前接近近期新高，观察能否放量站稳前高，避免只看盘中冲高。</li>');
+    if (s1) obs.push('<li><b>转弱观察：</b>收盘跌破 ' + esc(pfmt(s1.price)) + '（S1，' + esc(s1.label) + '），则短线技术面转弱，下一支撑看 ' + (t.levels.supports[1] ? esc(pfmt(t.levels.supports[1].price)) : '下方波段低点') + '。</li>');
+    else obs.push('<li><b>转弱观察：</b>下方暂无近端波段支撑，若放量回落需重新寻找前低。</li>');
+    if (t.rsi >= 70) obs.push('<li><b>超买提醒：</b>RSI14 = ' + t.rsi.toFixed(1) + '，处于超买区，短线追高需谨慎，等待回踩确认。</li>');
+    else if (t.rsi <= 30) obs.push('<li><b>超卖提醒：</b>RSI14 = ' + t.rsi.toFixed(1) + '，处于超卖区，可能出现技术性反弹，但需放量止跌确认。</li>');
+    if (t.wave.fib && t.wave.fib.ratio > 0.786 && t.wave.fib.direction === 'up') obs.push('<li><b>结构提醒：</b>回撤已超过 0.786，原上升浪型偏弱，若跌破 ' + esc(pfmt(t.wave.fib.low.price)) + ' 则推动结构失效。</li>');
+    if (t.wave.tone === 'up' && t.wave.upLegs >= 4) obs.push('<li><b>浪型提醒：</b>自动波段计数已到第 ' + t.wave.upLegs + ' 段上升，按五浪推动框架属于后段/延伸段，注意量价背离与高位震荡，浪号需结合更大级别人工判断。</li>');
+    if (t.wave.tone === 'down' && t.wave.downLegs >= 4) obs.push('<li><b>浪型提醒：</b>自动波段计数已到第 ' + t.wave.downLegs + ' 段下跌，按五浪推动框架属于后段/延伸段，关注止跌信号，浪号需结合更大级别人工判断。</li>');
+
+    const detailGrid = '<div class="tech-detail-grid">' +
+      dowBlock +
+      fibBlock +
+      '<div class="tech-detail-block tech-detail-wide"><h4>指标明细与参数</h4>' + indGrid + '</div>' +
+      '<div class="tech-detail-block tech-detail-wide"><h4>关键价位与观察条件</h4>' +
+      '<div class="tech-levels-grid"><div><h5>下方支撑</h5><ul class="tech-level-list">' + supportRows + '</ul></div><div><h5>上方压力</h5><ul class="tech-level-list">' + resistanceRows + '</ul></div></div>' +
+      '<ul class="tech-obs-list">' + obs.join('') + '</ul></div>' +
+      '<div class="tech-detail-block tech-detail-wide">' + signalBlock + '</div>' +
+      '</div>';
+
+    const conclusionHtml = '<div class="tech-conclusion">' +
+      '<div class="tech-conclusion-head"><span class="chip chip-soft">文字结论</span><span class="muted small">按图上线条与标注翻译成人话，方便直接对照</span></div>' +
+      '<div class="tech-conclusion-item"><b>道氏结论</b><p>' + esc(conclusions.dow) + '</p></div>' +
+      '<div class="tech-conclusion-item"><b>波浪结论</b><p>' + esc(conclusions.wave) + '</p></div>' +
+      '<div class="tech-conclusion-item"><b>指标与关键位</b><p>' + esc(conclusions.ind) + '</p></div>' +
+      '</div>';
+
+    return '<div class="card technical-card" id="technical-card">' +
+      '<div class="tech-head"><div>' +
+      '<div class="tech-kicker">Technical Analysis · 波浪理论 / 道氏理论</div>' +
+      '<h3 class="tech-title">技术面研判</h3>' +
+      '<p class="tech-sub">按近 ' + t.bars + ' 个交易日真实 OHLCV 数据计算（' + esc(t.fromDate) + ' 至 ' + esc(t.toDate) + '）。参数：MA 5/10/20/60 · MACD 12/26/9 · RSI 14 · KDJ 9/3/3 · BOLL 20/2 · ATR 14 · ZigZag ' + t.zigPct + '%（按波动率自动调整）</p>' +
+      '</div><span class="analysis-tag">规则计算 · 非投资建议</span></div>' +
+      '<div class="tech-tiles">' + tileBias + tileDow + tileWave + levelPair + '</div>' +
+      conclusionHtml +
+      '<div class="tech-chart-block">' +
+      '<div class="tech-chart-head"><h4>技术标注图</h4>' + legend + '</div>' +
+      '<div class="tech-chart-wrap">' + chartHtml + '</div>' +
+      guide +
+      pointsHtml +
+      '</div>' +
+      detailGrid +
+      '<p class="tech-disclaimer">说明：波浪理论与道氏理论都是基于历史价格和成交量的技术分析框架，存在主观性、滞后性；本页的波段划分由 ZigZag ' + t.zigPct + '% 自动识别，起点、级别不同会得到不同浪型，所有结论仅作技术面参考，不构成投资建议，也不作为买卖指令。</p>' +
+      '</div>';
+  }
+
   function renderStockDetail(s) {
     const q = s.quote || {};
     const analysis = s.analysis || {};
@@ -641,6 +938,7 @@
       '<div>' +
       '<div class="stock-title-row"><h2 class="stock-title">' + esc(s.name) + '</h2><span class="stock-code">' + esc(s.symbol) + (s.exchange ? ' · ' + esc(s.exchange) : '') + '</span></div>' +
       '<div class="stock-badges">' + roleBadge(s) + '<span class="chip chip-cat">' + esc(s.industry || '行业未标注') + '</span>' +
+      '<button type="button" class="tech-jump-btn" data-action="scroll-to" data-target-id="technical-card">看技术面研判 ↓</button>' +
       staleChip(!!q.stale, '行情沿用上次成功数据') + staleChip(!!s.history_stale, '走势图沿用上次成功数据') +
       '<button type="button" class="watch-remove-btn" data-action="watch-remove" data-symbol="' + esc(s.symbol) + '" title="从本机自选股隐藏这只股票，可恢复显示">从自选股删除</button>' +
       '</div>' +
@@ -656,6 +954,8 @@
       '<div class="chart-wrap">' + priceChartSvg(s.history) + '</div>' +
       chartStats(s.history, s) +
       '</div>' +
+
+      renderTechnicalCard(s) +
 
       '<div class="card facts-card">' +
       '<div class="facts-head"><span class="chip chip-soft">客观事实</span><h3 class="facts-title">行情与信息概览</h3></div>' +
@@ -736,7 +1036,7 @@
     }
     return '<div class="tab-panel"><div class="wrap">' +
       statusBanner(state.data) +
-      '<div class="tab-head"><h1>持仓与跟踪股票</h1><p>默认持仓在前、择机跟踪在后；点下方按钮可只看“持仓”或“择机跟踪”，点左侧（手机上为上方横向列表）切换股票，每只包含最新行情、60 日走势、客观事实、规则分析、利好利空依据、全部资讯与官方渠道。</p></div>' +
+      '<div class="tab-head"><h1>持仓与跟踪股票</h1><p>默认持仓在前、择机跟踪在后；点下方按钮可只看“持仓”或“择机跟踪”，点左侧（手机上为上方横向列表）切换股票。每只包含最新行情、60 日走势、技术面研判（道氏理论 / 波浪理论、标注图与文字结论）、客观事实、规则分析、利好利空依据、全部资讯与官方渠道。</p></div>' +
       '<div class="card stock-lookup" role="search">' +
       '<div class="stock-lookup-copy"><label class="stock-lookup-label" for="stock-lookup-input">临时查一只股票</label>' +
       '<p class="stock-lookup-hint">输入股票代码或名称，查任意 A 股、港股、美股的最新行情、近 60 日走势和相关新闻；也可以加入或移出自选股。</p></div>' +
@@ -1812,6 +2112,8 @@
 
   function render() {
     if (!state.data) return;
+    const prevTab = state.lastRenderedTab;
+    const prevStock = state.lastRenderedStock;
     syncTabs();
     updateHeader();
     let html;
@@ -1821,6 +2123,18 @@
     else if (state.tab === 'history') html = renderHistory();
     else html = renderOverview();
     appEl.innerHTML = html;
+    if (prevTab && prevTab !== state.tab) {
+      const panel = appEl.querySelector('.tab-panel');
+      if (panel) panel.classList.add('is-tab-enter');
+    }
+    state.lastRenderedTab = state.tab;
+    if (state.tab === 'stocks') {
+      const detail = document.getElementById('stock-detail');
+      if (detail && prevStock && state.selectedStock && prevStock !== state.selectedStock) {
+        detail.classList.add('is-stock-enter');
+      }
+      state.lastRenderedStock = state.selectedStock || '';
+    }
     if (state.tab === 'stocks' && (state.lookup.suggestions.length || state.lookup.suggestionState !== 'idle')) {
       paintLookupSuggestions();
     }
