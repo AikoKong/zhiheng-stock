@@ -647,7 +647,155 @@
     return t;
   }
 
-  const api = { calcTechnical: calcTechnical, zigzagPivots: zigzagPivots, smaSeries: smaSeries, emaSeries: emaSeries };
+  function fmtVolume(v) {
+    if (!isNum(v)) return '—';
+    const n = Number(v);
+    if (Math.abs(n) >= 100000000) return (n / 100000000).toFixed(2) + '亿';
+    if (Math.abs(n) >= 10000) return (n / 10000).toFixed(2) + '万';
+    return n.toFixed(0);
+  }
+
+  function buildFactorMap(t, quote) {
+    if (!t || !t.ok) return { ok: false, factors: [] };
+    const rows = t.rows || [];
+    const n = rows.length;
+    const closes = rows.map(function (r) { return r.close; });
+    const price = t.price;
+    const prevClose = quote && isNum(quote.prev_close) ? Number(quote.prev_close) : (n > 1 ? closes[n - 2] : null);
+    const changePct = quote && isNum(quote.change_pct) ? Number(quote.change_pct) : (prevClose ? (price / prevClose - 1) * 100 : null);
+    function changeSince(days) {
+      const idx = n - 1 - days;
+      if (idx < 0 || !closes[idx]) return null;
+      return (price / closes[idx] - 1) * 100;
+    }
+    const recent = rows.slice(-60);
+    let lowRow = recent[0];
+    let highRow = recent[0];
+    recent.forEach(function (r) {
+      if (r.close < lowRow.close) lowRow = r;
+      if (r.close > highRow.close) highRow = r;
+    });
+    const low60 = lowRow.close;
+    const high60 = highRow.close;
+    const pos60 = high60 > low60 ? ((price - low60) / (high60 - low60)) * 100 : null;
+    const distHigh = high60 ? (price / high60 - 1) * 100 : null;
+    const distLow = low60 ? (price / low60 - 1) * 100 : null;
+    const maOrder = isNum(t.ma5) && isNum(t.ma10) && isNum(t.ma20) && isNum(t.ma60)
+      ? (t.ma5 > t.ma10 && t.ma10 > t.ma20 && t.ma20 > t.ma60 ? '多头排列（MA5 > MA10 > MA20 > MA60）'
+        : t.ma5 < t.ma10 && t.ma10 < t.ma20 && t.ma20 < t.ma60 ? '空头排列（MA5 < MA10 < MA20 < MA60）' : '均线交织，未形成单边排列')
+      : '均线数据不足';
+    const maPosition = isNum(t.ma20) && isNum(t.ma60)
+      ? 'MA20 ' + (price >= t.ma20 ? '上方' : '下方') + ' · MA60 ' + (price >= t.ma60 ? '上方' : '下方')
+      : '均线数据不足';
+    const volUnit = quote && quote.volume_unit ? String(quote.volume_unit) : '手';
+    const volRatio = t.volume && isNum(t.volume.ratio) ? t.volume.ratio : null;
+    const vol5to20 = t.volume && isNum(t.volume.avg5) && isNum(t.volume.avg20) && t.volume.avg20
+      ? t.volume.avg5 / t.volume.avg20 : null;
+    const volRel = (String(t.dow.summary || '').split('；量价：').pop() || '量能数据不足').replace(/[。.]+$/, '');
+    const volTone = volRel.indexOf('放量上涨') >= 0 ? 'up' : volRel.indexOf('放量下跌') >= 0 ? 'down' : 'flat';
+
+    const prevHigh = t.dow.prevHigh || null;
+    const prevLow = t.dow.prevLow || null;
+    const highText = t.dow.lastHigh
+      ? (prevHigh ? mmdd(prevHigh.date) + ' ' + pstr(prevHigh.price) + ' → ' + mmdd(t.dow.lastHigh.date) + ' ' + pstr(t.dow.lastHigh.price)
+        : mmdd(t.dow.lastHigh.date) + ' ' + pstr(t.dow.lastHigh.price))
+      : '样本不足';
+    const lowText = t.dow.lastLow
+      ? (prevLow ? mmdd(prevLow.date) + ' ' + pstr(prevLow.price) + ' → ' + mmdd(t.dow.lastLow.date) + ' ' + pstr(t.dow.lastLow.price)
+        : mmdd(t.dow.lastLow.date) + ' ' + pstr(t.dow.lastLow.price))
+      : '样本不足';
+    const hhText = t.dow.hh === true ? '高点抬高 HH' : t.dow.hh === false ? '高点降低 LH' : '高点样本不足';
+    const hlText = t.dow.hl === true ? '低点抬高 HL' : t.dow.hl === false ? '低点降低 LL' : '低点样本不足';
+    const pointSeq = (t.wave.points || []).slice(-3).map(function (p) {
+      return p.label + ' ' + p.typeLabel + ' ' + mmdd(p.date) + ' ' + pstr(p.price);
+    }).join(' → ') || '波段点样本不足';
+
+    const fib = t.wave.fib;
+    const fibText = fib ? fib.zone + '（' + (fib.ratio * 100).toFixed(1) + '% 位置）' : '历史数据不足';
+    const bollPos = t.boll && isNum(t.boll.pos) ? t.boll.pos : null;
+    const bollLabel = bollPos === null ? '数据不足'
+      : bollPos > 1 ? '上轨上方' : bollPos < 0 ? '下轨下方' : bollPos >= 0.5 ? '中轨与上轨之间' : '中轨与下轨之间';
+
+    const s1 = t.levels.supports[0] || null;
+    const r1 = t.levels.resistances[0] || null;
+    const s1Text = s1 ? 'S1 ' + pstr(s1.price) + '（' + pct((s1.price / price - 1) * 100) + '）' : '暂无近端支撑';
+    const r1Text = r1 ? 'R1 ' + pstr(r1.price) + '（' + pct((r1.price / price - 1) * 100) + '）' : '暂无近端压力';
+    let keyLevel = '关键位样本不足';
+    if (t.dow.trend === 'up' && t.dow.lastLow) {
+      keyLevel = '跌破 ' + pstr(t.dow.lastLow.price) + '（' + mmdd(t.dow.lastLow.date) + '）→ 上升结构失效，需要重划';
+    } else if (t.dow.trend === 'down' && t.dow.lastHigh) {
+      keyLevel = '站上 ' + pstr(t.dow.lastHigh.price) + '（' + mmdd(t.dow.lastHigh.date) + '）→ 下降结构失效，需要重划';
+    } else if (t.dow.lastHigh && t.dow.lastLow) {
+      keyLevel = '上沿 ' + pstr(t.dow.lastHigh.price) + ' / 下沿 ' + pstr(t.dow.lastLow.price) + '，突破或跌破后再看新结构';
+    }
+
+    const factors = [
+      {
+        key: 'price', no: '01', title: '价格', en: 'Price',
+        tone: isNum(changePct) && changePct < 0 ? 'down' : 'up',
+        headline: pstr(price), badge: isNum(changePct) ? pct(changePct) : '—',
+        rows: [
+          { label: '近5日 / 20日 / 60日涨跌', value: pct(changeSince(5)) + ' / ' + pct(changeSince(20)) + ' / ' + pct(changeSince(60)) },
+          { label: '短期均线', value: 'MA5 ' + pstr(t.ma5) + ' · MA10 ' + pstr(t.ma10) },
+          { label: '中长期均线', value: 'MA20 ' + pstr(t.ma20) + ' · MA60 ' + pstr(t.ma60) },
+          { label: '现价位置 / 均线排列', value: maPosition + ' · ' + maOrder },
+        ],
+        ask: '现价在均线哪一侧？涨跌幅和所处位置配不配合？',
+      },
+      {
+        key: 'volume', no: '02', title: '成交量', en: 'Volume',
+        tone: volTone,
+        headline: '量比 ' + (isNum(volRatio) ? volRatio.toFixed(2) : '—'), badge: volRel,
+        rows: [
+          { label: '今日成交量（' + volUnit + '）', value: fmtVolume(t.volume.latest) + ' ' + volUnit },
+          { label: '5日均量 / 20日均量', value: fmtVolume(t.volume.avg5) + ' / ' + fmtVolume(t.volume.avg20) + ' ' + volUnit },
+          { label: '5日 / 20日量能比', value: isNum(vol5to20) ? vol5to20.toFixed(2) + ' 倍' : '—' },
+          { label: '量价关系', value: volRel },
+        ],
+        ask: '今天是放量还是缩量？成交量和价格是同向还是背离？',
+      },
+      {
+        key: 'pattern', no: '03', title: '形态', en: 'Pattern',
+        tone: t.dow.tone,
+        headline: t.dow.label, badge: t.dow.sub,
+        rows: [
+          { label: '近期高点', value: highText + '（' + hhText + '）' },
+          { label: '近期低点', value: lowText + '（' + hlText + '）' },
+          { label: '均线形态', value: maOrder },
+          { label: '最近波段点', value: pointSeq },
+        ],
+        ask: '高点和低点是同步抬高还是同步降低？有没有突破或跌破前一个波段点？',
+      },
+      {
+        key: 'position', no: '04', title: '位置', en: 'Position',
+        tone: 'flat',
+        headline: '60日区间 ' + (isNum(pos60) ? pos60.toFixed(0) + '%' : '—'),
+        badge: '距高 ' + pct(distHigh) + ' · 距低 ' + pct(distLow),
+        rows: [
+          { label: '60日低点 → 高点', value: pstr(low60) + '（' + mmdd(lowRow.date) + '）→ ' + pstr(high60) + '（' + mmdd(highRow.date) + '）' },
+          { label: '距60日高 / 距60日低', value: pct(distHigh) + ' / ' + pct(distLow) },
+          { label: '斐波那契回撤', value: fibText },
+          { label: '布林带位置', value: bollPos === null ? '数据不足' : '%B ' + (bollPos * 100).toFixed(0) + '% · ' + bollLabel },
+        ],
+        ask: '现价在60日区间里是高是低？离黄金分割位和前高前低各有多远？',
+      },
+      {
+        key: 'structure', no: '05', title: '结构', en: 'Structure',
+        tone: t.wave.tone,
+        headline: t.wave.label, badge: '自动 ' + t.wave.upLegs + ' 段上升 / ' + t.wave.downLegs + ' 段回调',
+        rows: [
+          { label: '道氏高低点结构', value: hhText + ' · ' + hlText },
+          { label: '关键观察位', value: keyLevel },
+          { label: '近端支撑 / 压力', value: s1Text + ' / ' + r1Text },
+          { label: '自动波段划分', value: '近 ' + t.bars + ' 个交易日 · ' + t.pivots.length + ' 个转折点（ZigZag ' + t.zigPct + '%）' },
+        ],
+        ask: '当前结构的关键低点、高点在哪？跌破或站上后，原来的浪型要不要重新划分？',
+      },
+    ];
+    return { ok: true, factors: factors };
+  }
+
+  const api = { calcTechnical: calcTechnical, buildFactorMap: buildFactorMap, zigzagPivots: zigzagPivots, smaSeries: smaSeries, emaSeries: emaSeries };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else global.ZhTechnical = api;
 })(typeof window !== 'undefined' ? window : globalThis);

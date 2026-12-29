@@ -1847,6 +1847,45 @@ body.lookup-open > .site-footer { visibility: hidden; }
 .tech-jump-btn:hover, .tech-jump-btn:focus-visible { background: var(--pine); border-color: var(--pine); color: #fff; }
 #technical-card { scroll-margin-top: 92px; }
 
+/* 关联因子卡片：把影响涨跌的因子摆出来，判断交给人 */
+.factor-map-card {
+  padding: 22px 24px;
+  border-left: 4px solid var(--gold);
+  background: linear-gradient(180deg, #fbf7ec, #fffdf8 46%);
+  border-color: #e5d8bc;
+}
+.factor-map-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.factor-map-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.factor-map-item { background: var(--card); border: 1px solid var(--line-soft); border-radius: 12px; padding: 14px 14px 12px; min-width: 0; display: flex; flex-direction: column; }
+.factor-map-item-title { display: flex; align-items: baseline; gap: 7px; flex-wrap: wrap; }
+.factor-map-no { font-family: var(--font-num); font-size: 0.72rem; color: var(--gold); font-weight: 700; letter-spacing: 0.05em; }
+.factor-map-item-title h4 { font-family: var(--font-serif); font-size: 1.06rem; margin: 0; color: var(--pine); line-height: 1.3; }
+.factor-map-en { font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.factor-map-big { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.factor-map-big b { font-family: var(--font-serif); font-size: 1.22rem; font-weight: 700; line-height: 1.35; color: var(--ink); }
+.factor-map-big.up b { color: var(--up); }
+.factor-map-big.down b { color: var(--down); }
+.factor-map-big span { font-size: 0.76rem; color: var(--ink-soft); line-height: 1.5; }
+.factor-map-rows { margin: 10px 0 0; padding-top: 9px; border-top: 1px dashed var(--line-soft); display: flex; flex-direction: column; gap: 6px; }
+.factor-map-rows > div { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 8px; align-items: start; }
+.factor-map-rows dt { font-size: 0.76rem; color: var(--muted); line-height: 1.55; }
+.factor-map-rows dd { margin: 0; font-size: 0.82rem; color: var(--ink-soft); line-height: 1.55; word-break: break-word; }
+.factor-map-ask { margin: 10px 0 0; padding: 8px 10px; background: var(--paper-2); border-radius: 8px; font-size: 0.78rem; line-height: 1.6; color: var(--ink-soft); }
+.factor-map-ask b { color: var(--pine); }
+.factor-map-note { margin: 14px 0 0; font-size: 0.78rem; color: var(--muted); line-height: 1.7; }
+#factor-map-card { scroll-margin-top: 92px; }
+@keyframes factorRise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.stock-detail.is-stock-enter .factor-map-item { animation: factorRise 0.4s cubic-bezier(0.22, 0.8, 0.24, 1) both; }
+.stock-detail.is-stock-enter .factor-map-item:nth-child(2) { animation-delay: 0.04s; }
+.stock-detail.is-stock-enter .factor-map-item:nth-child(3) { animation-delay: 0.08s; }
+.stock-detail.is-stock-enter .factor-map-item:nth-child(4) { animation-delay: 0.12s; }
+.stock-detail.is-stock-enter .factor-map-item:nth-child(5) { animation-delay: 0.16s; }
+.stock-detail.is-stock-enter .factor-map-item:nth-child(6) { animation-delay: 0.2s; }
+
+
 /* smooth page / stock transitions */
 @keyframes tabPanelIn {
   from { opacity: 0; transform: translateY(8px); }
@@ -1882,11 +1921,16 @@ body.lookup-open > .site-footer { visibility: hidden; }
 
 @media (max-width: 1060px) {
   .tech-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .factor-map-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tech-ind-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tech-signal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 720px) {
   .technical-card { padding: 16px; }
+  .factor-map-card { padding: 16px; }
+  .factor-map-grid { grid-template-columns: 1fr; gap: 9px; }
+  .factor-map-big b { font-size: 1.16rem; }
+  .factor-map-rows > div { grid-template-columns: 74px minmax(0, 1fr); }
   .tech-title { font-size: 1.35rem; }
   .tech-sub { font-size: 0.76rem; }
   .tech-tiles { grid-template-columns: 1fr; gap: 8px; }

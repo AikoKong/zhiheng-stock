@@ -742,6 +742,59 @@
     return { dow: dowText, wave: waveText, ind: indText };
   }
 
+  function renderFactorMapCard(s) {
+    if (!window.ZhTechnical || typeof window.ZhTechnical.calcTechnical !== 'function' || typeof window.ZhTechnical.buildFactorMap !== 'function') return '';
+    const t = window.ZhTechnical.calcTechnical(s.history, s.quote, { asset_type: s.asset_type });
+    const fm = window.ZhTechnical.buildFactorMap(t, s.quote);
+    const factors = (fm && fm.factors) ? fm.factors.slice() : [];
+    const analysis = s.analysis || {};
+    const items = s.items || [];
+    function countBias(key, fallbackField) {
+      if (s[fallbackField] != null) return Number(s[fallbackField]) || 0;
+      return items.filter(function (i) { return i.bias === key; }).length;
+    }
+    const posCount = countBias('positive', 'positive_count');
+    const negCount = countBias('negative', 'negative_count');
+    const watchCount = countBias('watch', 'watch_count');
+    const stance = analysis.stance || '中性';
+    const newsTone = stance === '偏积极' ? 'up' : stance === '偏谨慎' ? 'down' : 'flat';
+    factors.push({
+      key: 'news', no: '06', title: '消息与基本面', en: 'News & Facts',
+      tone: newsTone,
+      headline: stance, badge: '规则归类 · 非投资建议',
+      rows: [
+        { label: '潜在利好 / 潜在利空', value: posCount + ' 条 / ' + negCount + ' 条' },
+        { label: '待观察事项', value: watchCount + ' 条' },
+        { label: '公开资讯总数', value: items.length + ' 条' },
+        { label: '所属行业', value: s.industry || '未标注' },
+      ],
+      ask: '这些消息是刚出现还是已经兑现？利好利空和当前价格走势是否一致？',
+    });
+    if (!factors.length) return '';
+    const cards = factors.map(function (f) {
+      const rows = (f.rows || []).map(function (row) {
+        return '<div><dt>' + esc(row.label) + '</dt><dd>' + esc(row.value) + '</dd></div>';
+      }).join('');
+      return '<article class="factor-map-item factor-map-' + esc(f.key) + '">' +
+        '<div class="factor-map-item-head">' +
+        '<div class="factor-map-item-title"><span class="factor-map-no">' + esc(f.no) + '</span><h4>' + esc(f.title) + '</h4><span class="factor-map-en">' + esc(f.en) + '</span></div>' +
+        '<div class="factor-map-big ' + esc(f.tone || 'flat') + '"><b>' + esc(f.headline || '—') + '</b><span>' + esc(f.badge || '') + '</span></div>' +
+        '</div>' +
+        '<dl class="factor-map-rows">' + rows + '</dl>' +
+        '<p class="factor-map-ask"><b>自己判断：</b>' + esc(f.ask || '') + '</p>' +
+        '</article>';
+    }).join('');
+    return '<div class="card factor-map-card" id="factor-map-card">' +
+      '<div class="factor-map-head"><div>' +
+      '<div class="tech-kicker">Factor Map · 关联因子</div>' +
+      '<h3 class="tech-title">影响涨跌的关联因子</h3>' +
+      '<p class="tech-sub">先把影响股价的因子拆成六类摆出来：价格、成交量、形态、位置、结构、消息。这里只整理当前数据里的真实读数，不预测涨跌、不替你下结论；哪条因子有效、有没有验证通过，交给你自己判断。</p>' +
+      '</div><span class="analysis-tag">机器摆数据 · 人来判断验证</span></div>' +
+      '<div class="factor-map-grid">' + cards + '</div>' +
+      '<p class="factor-map-note">提醒：关联因子不是买卖信号。波浪、形态、结构是否成立，需要结合更大级别走势、关键价位、成交量变化和公告原文一起复核；创新、判断、验证由你来做。</p>' +
+      '</div>';
+  }
+
   function renderTechnicalCard(s) {
     if (!window.ZhTechnical || typeof window.ZhTechnical.calcTechnical !== 'function') return '';
     const t = window.ZhTechnical.calcTechnical(s.history, s.quote, { asset_type: s.asset_type });
@@ -942,6 +995,7 @@
       '<div>' +
       '<div class="stock-title-row"><h2 class="stock-title">' + esc(s.name) + '</h2><span class="stock-code">' + esc(s.symbol) + (s.exchange ? ' · ' + esc(s.exchange) : '') + '</span></div>' +
       '<div class="stock-badges">' + roleBadge(s) + '<span class="chip chip-cat">' + esc(s.industry || '行业未标注') + '</span>' +
+      '<button type="button" class="tech-jump-btn" data-action="scroll-to" data-target-id="factor-map-card">看关联因子 ↓</button>' +
       '<button type="button" class="tech-jump-btn" data-action="scroll-to" data-target-id="technical-card">看技术面研判 ↓</button>' +
       staleChip(!!q.stale, '行情沿用上次成功数据') + staleChip(!!s.history_stale, '走势图沿用上次成功数据') +
       '<button type="button" class="watch-remove-btn" data-action="watch-remove" data-symbol="' + esc(s.symbol) + '" title="从本机自选股隐藏这只股票，可恢复显示">从自选股删除</button>' +
@@ -958,6 +1012,8 @@
       '<div class="chart-wrap">' + priceChartSvg(s.history) + '</div>' +
       chartStats(s.history, s) +
       '</div>' +
+
+      renderFactorMapCard(s) +
 
       renderTechnicalCard(s) +
 
