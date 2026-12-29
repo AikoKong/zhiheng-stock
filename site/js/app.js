@@ -763,6 +763,7 @@
   let lookupSearchTimer = null;
   let lookupModalSeq = 0;
   let lookupNewsSeq = 0;
+  let lookupAnnSeq = 0;
   const LOCAL_WATCH_KEY = 'zhiheng_local_watchlist_v1';
   const HIDDEN_WATCH_KEY = 'zhiheng_hidden_watchlist_v1';
 
@@ -1235,28 +1236,49 @@
     });
   }
 
-  async function fetchLookupAnnouncements(candidate) {
-    const url = 'https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=6&page_index=1&ann_type=A&client_source=web&stock_list=' +
-      encodeURIComponent(candidate.displayCode);
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const json = await res.json();
-    const list = json && json.data && json.data.list;
-    if (!Array.isArray(list)) return [];
-    return list.map(function (it) {
-      const artCode = String(it.art_code || '').trim();
-      if (!artCode) return null;
-      const stockCode = (it.codes && it.codes[0] && it.codes[0].stock_code) || candidate.displayCode;
-      const column = (it.columns && it.columns[0] && it.columns[0].column_name) || '公告';
-      const rawDate = String(it.notice_date || it.display_time || '').trim().slice(0, 19);
-      return {
-        title: String(it.title || '公司公告').replace(/\s+/g, ' ').trim(),
-        url: 'https://data.eastmoney.com/notices/detail/' + encodeURIComponent(stockCode) + '/' + encodeURIComponent(artCode) + '.html',
-        source: '东方财富公告',
-        tag: column,
-        published_at: rawDate ? rawDate.replace(' ', 'T') : '',
-      };
-    }).filter(Boolean).slice(0, 5);
+  function fetchLookupAnnouncements(candidate) {
+    return new Promise(function (resolve, reject) {
+      const cbName = '__zhLookupAnn' + Date.now() + '_' + (++lookupAnnSeq);
+      let finished = false;
+      const script = document.createElement('script');
+      const timer = window.setTimeout(function () { finish(new Error('timeout')); }, 8000);
+      function finish(err, payload) {
+        if (finished) return;
+        finished = true;
+        window.clearTimeout(timer);
+        try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+        script.remove();
+        if (err) {
+          reject(err);
+          return;
+        }
+        const list = payload && payload.data && payload.data.list;
+        if (!Array.isArray(list)) {
+          resolve([]);
+          return;
+        }
+        resolve(list.map(function (it) {
+          const artCode = String(it.art_code || '').trim();
+          if (!artCode) return null;
+          const stockCode = (it.codes && it.codes[0] && it.codes[0].stock_code) || candidate.displayCode;
+          const column = (it.columns && it.columns[0] && it.columns[0].column_name) || '公告';
+          const rawDate = String(it.notice_date || it.display_time || '').trim().slice(0, 19);
+          return {
+            title: String(it.title || '公司公告').replace(/\s+/g, ' ').trim(),
+            url: 'https://data.eastmoney.com/notices/detail/' + encodeURIComponent(stockCode) + '/' + encodeURIComponent(artCode) + '.html',
+            source: '东方财富公告',
+            tag: column,
+            published_at: rawDate ? rawDate.replace(' ', 'T') : '',
+          };
+        }).filter(Boolean).slice(0, 5));
+      }
+      window[cbName] = function (payload) { finish(null, payload); };
+      script.onerror = function () { finish(new Error('network')); };
+      script.src = 'https://np-anotice-stock.eastmoney.com/api/security/ann?sr=-1&page_size=6&page_index=1&ann_type=A&client_source=web&stock_list=' +
+        encodeURIComponent(candidate.displayCode) + '&cb=' + cbName;
+      script.async = true;
+      document.head.appendChild(script);
+    });
   }
 
   async function openLookupModal(candidate) {
