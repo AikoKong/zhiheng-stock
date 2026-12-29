@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-29T16:18:01+08:00",
+  "updated_at": "2026-12-29T16:28:47+08:00",
   "latest": "2026-12-29",
   "total": 1,
   "entries": [
     {
       "date": "2026-12-29",
-      "generated_at": "2026-12-29T16:18:01+08:00",
-      "generated_label": "2026-12-29 16:18",
+      "generated_at": "2026-12-29T16:28:47+08:00",
+      "generated_label": "2026-12-29 16:28",
       "slot": "收盘后版",
-      "status": "ok",
+      "status": "partial",
       "headline": "今日共整理 238 条公开信息，以下为综合关注度最高的要点",
       "total_items": 238,
       "watch_count": 6,
