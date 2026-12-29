@@ -1,4 +1,4 @@
-/* 知衡 · 自选股资讯台 — dependency-free front-end */
+/* 瞰·清 · 自选股资讯台 — dependency-free front-end */
 (function () {
   'use strict';
 

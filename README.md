@@ -1,4 +1,4 @@
-# 知衡 · 自选股资讯台
+# 瞰·清 · 自选股资讯台
 
 给家里人每天看的个人股票资讯追踪网站：真实行情、交易所公告、公司官网新闻、财经媒体报道、行业政策与竞争对手动态，自动去重、分类、按规则归纳，生成每天北京时间 08:00 和 18:00 更新的资讯日报，并为每只自选股/持仓生成一份独立的每日复盘 PDF。
 
@@ -188,7 +188,7 @@ python -m unittest discover -s tests -v     # 跑回归测试
 cd 项目目录
 git init -b main
 git add .
-git commit -m "feat: 知衡自选股资讯台首版"
+git commit -m "feat: 瞰清自选股资讯台首版"
 git remote add origin https://github.com/<你的GitHub用户名>/zhiheng-stock.git
 git push -u origin main
 ```

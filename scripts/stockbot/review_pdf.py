@@ -604,7 +604,7 @@ def generate_review_pdf(
         canvas.rect(0, PAGE_H - 58, PAGE_W, 2, fill=1, stroke=0)
         canvas.setFillColor(HexColor("#fffdf7"))
         canvas.setFont(FONT, 12.2)
-        canvas.drawString(MARGIN_X, PAGE_H - 26, "知衡 · 自选股每日复盘")
+        canvas.drawString(MARGIN_X, PAGE_H - 26, "瞰·清 · 自选股每日复盘")
         canvas.setFillColor(HexColor("#c8dbd6"))
         canvas.setFont(FONT, 7.2)
         canvas.drawString(MARGIN_X, PAGE_H - 42, "DAILY STOCK REVIEW  ·  单只标的独立复盘")
@@ -625,7 +625,7 @@ def generate_review_pdf(
         if doc.page == 1:
             try:
                 canvas.setTitle(f"{name}（{symbol}）每日复盘 · {snapshot.get('report_date', '')}")
-                canvas.setAuthor("知衡 · 自选股资讯台")
+                canvas.setAuthor("瞰·清 · 自选股资讯台")
                 canvas.setSubject("公开信息整理与规则化归纳，不构成投资建议")
             except Exception:
                 pass
@@ -636,7 +636,7 @@ def generate_review_pdf(
         leftMargin=MARGIN_X, rightMargin=MARGIN_X,
         topMargin=TOP_MARGIN, bottomMargin=BOTTOM_MARGIN,
         title=f"{name}（{symbol}）每日复盘 · {snapshot.get('report_date', '')}",
-        author="知衡 · 自选股资讯台",
+        author="瞰·清 · 自选股资讯台",
         subject="公开信息整理与规则化归纳，不构成投资建议",
     )
 

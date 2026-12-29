@@ -45,7 +45,7 @@ def main() -> int:
         return 2
 
     now = now_bj()
-    print(f"[知衡] 开始更新：{now.strftime('%Y-%m-%d %H:%M:%S %Z')}（北京时间）", flush=True)
+    print(f"[瞰·清] 开始更新：{now.strftime('%Y-%m-%d %H:%M:%S %Z')}（北京时间）", flush=True)
     try:
         snapshot, result = collect_snapshot(config, site_dir, now=now, logger=logger)
         pdf_count = 0
@@ -56,13 +56,13 @@ def main() -> int:
                 pdf_map = generate_all_review_pdfs(snapshot, site_dir, config, logger=logger)
                 pdf_count = len(pdf_map)
             except Exception:  # noqa: BLE001
-                print("[知衡] 个股复盘 PDF 生成失败，本次网站更新继续（页面不会出现失效的 PDF 链接）：", file=sys.stderr)
+                print("[瞰·清] 个股复盘 PDF 生成失败，本次网站更新继续（页面不会出现失效的 PDF 链接）：", file=sys.stderr)
                 traceback.print_exc()
                 for item in snapshot.get("stocks") or []:
                     item.pop("review_pdf", None)
         index = save_snapshot(snapshot, site_dir, config, mode=result["mode"], now=now)
     except Exception:  # noqa: BLE001
-        print("[知衡] 更新过程出现未处理异常：", file=sys.stderr)
+        print("[瞰·清] 更新过程出现未处理异常：", file=sys.stderr)
         traceback.print_exc()
         return 1
 
@@ -72,13 +72,13 @@ def main() -> int:
     stocks = snapshot.get("stocks") or []
     total_items = ((snapshot.get("overview") or {}).get("stats") or {}).get("total_items", 0)
     print(
-        f"[知衡] 完成：报告日期 {snapshot.get('report_date')}，状态 {run.get('status')}，"
+        f"[瞰·清] 完成：报告日期 {snapshot.get('report_date')}，状态 {run.get('status')}，"
         f"股票 {len(stocks)} 只，个股复盘 PDF {pdf_count} 份，资讯 {total_items} 条，问题 {len(status.get('issues') or [])} 项，"
         f"历史日报 {index.get('total', 0)} 期",
         flush=True,
     )
     if problems:
-        print(f"[知衡] 数据质检提示 {len(problems)} 项：", flush=True)
+        print(f"[瞰·清] 数据质检提示 {len(problems)} 项：", flush=True)
         for problem in problems[:10]:
             print("  -", problem, flush=True)
         if args.strict_audit:
