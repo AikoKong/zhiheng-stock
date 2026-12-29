@@ -40,13 +40,17 @@ class ConfigTests(unittest.TestCase):
         config = load_config(ROOT / "config" / "stocks.json")
         self.assertGreaterEqual(len(config["stocks"]), 1)
         symbols = {s["symbol"] for s in config["stocks"]}
-        self.assertIn("600519", symbols)
+        for expected in ("02228", "300953", "688787", "688320", "159530", "688114", "002236"):
+            self.assertIn(expected, symbols)
+        self.assertEqual(sum(1 for s in config["stocks"] if s.get("role") == "holding"), 5)
+        self.assertEqual(sum(1 for s in config["stocks"] if s.get("role") == "tracking"), 2)
         for stock in config["stocks"]:
             self.assertTrue(stock.get("name"))
             self.assertTrue(stock.get("market"))
             self.assertTrue(stock.get("industry"))
             self.assertTrue(stock.get("media_queries"))
             self.assertTrue(stock.get("official", {}).get("website"))
+            self.assertIn(stock.get("role"), {"holding", "tracking"})
 
     def test_duplicate_symbol_is_rejected(self):
         original = json.loads((ROOT / "config" / "stocks.json").read_text(encoding="utf-8"))

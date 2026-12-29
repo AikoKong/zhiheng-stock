@@ -204,6 +204,53 @@ def fetch_eastmoney_filings(
     return items
 
 
+def fetch_fund_announcements(
+    session,
+    stock: dict[str, Any],
+    *,
+    max_items: int = 20,
+    timeout: float = 18,
+) -> list[dict[str, Any]]:
+    """Official fund disclosures for ETFs via Eastmoney Fund (天天基金)."""
+    code = str(stock["symbol"])
+    url = "https://api.fund.eastmoney.com/f10/JJGG"
+    resp = session.get(
+        url,
+        params={"fundcode": code, "pageIndex": 1, "pageSize": max_items, "type": 0},
+        headers={"Referer": f"https://fundf10.eastmoney.com/jjgg_{code}.html"},
+        timeout=timeout,
+    )
+    resp.raise_for_status()
+    rows = (resp.json() or {}).get("Data") or []
+    items: list[dict[str, Any]] = []
+    for row in rows:
+        title = clean_text(row.get("TITLE") or "")
+        ann_id = str(row.get("ID") or "")
+        dt = parse_time_bj(row.get("PUBLISHDATE") or row.get("PUBLISHDATEDesc"))
+        if not title or not ann_id or not dt:
+            continue
+        detail_url = f"https://fund.eastmoney.com/gonggao/{code},{ann_id}.html"
+        financial = is_financial_report_title(title)
+        item = make_item(
+            stock=stock,
+            category="financial_report" if financial else "announcement",
+            title=title,
+            url=detail_url,
+            source="天天基金（基金公告）",
+            source_type="exchange",
+            provider="eastmoney_fund",
+            published_at=dt,
+            precision="day",
+            snippet="基金在官方披露渠道发布的公告（招募说明书、基金合同、定期报告等），可点击查看原文。",
+            extra={"report_type": report_label(title) if financial else None},
+        )
+        if item:
+            items.append(item)
+    if not items:
+        raise FilingError(f"天天基金公告为空: {code}")
+    return items
+
+
 # ---------------------------------------------------------------------------
 # Hong Kong Exchange (HKEXnews)
 # ---------------------------------------------------------------------------
@@ -378,6 +425,16 @@ def fetch_filings(session, stock: dict[str, Any], settings: dict[str, Any], now=
     """Dispatch by market; returns (items, errors, provider_label)."""
     market = str(stock.get("market", "CN")).upper()
     timeout = float(settings.get("request_timeout_seconds", 18))
+    if market == "CN" and str(stock.get("asset_type", "")).lower() == "etf":
+        try:
+            items = fetch_fund_announcements(
+                session, stock,
+                max_items=int(settings.get("announcement_count", 16)),
+                timeout=timeout,
+            )
+            return items, [], "eastmoney_fund"
+        except Exception as exc:  # noqa: BLE001
+            return [], [f"天天基金公告: {type(exc).__name__}: {str(exc)[:100]}"], "eastmoney_fund"
     if market == "CN":
         try:
             items, errors = fetch_cninfo_filings(

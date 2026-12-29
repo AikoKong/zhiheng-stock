@@ -518,8 +518,12 @@ def build_overview(stocks_payload: list[dict[str, Any]]) -> dict[str, Any]:
             }
         )
 
+    holding_count = sum(1 for s in stocks_payload if s.get("role") == "holding")
+    tracking_count = len(stocks_payload) - holding_count
     stats = {
         "watch_count": len(stocks_payload),
+        "holding_count": holding_count,
+        "tracking_count": tracking_count,
         "total_items": len(all_items),
         "by_category": dict(category_counts),
         "positive_factors": len(positive_factors),
@@ -528,7 +532,7 @@ def build_overview(stocks_payload: list[dict[str, Any]]) -> dict[str, Any]:
     }
     return {
         "daily_summary": {
-            "headline": f"今日共整理 {len(all_items)} 条公开信息，以下为综合关注度最高的要点",
+            "headline": f"今日共整理 {len(all_items)} 条公开信息：持仓 {holding_count} 只、择机跟踪 {tracking_count} 只，以下为综合关注度最高的要点",
             "bullets": bullets,
         },
         "top_news": top_news,
@@ -553,6 +557,8 @@ def build_industry_groups(stocks_payload: list[dict[str, Any]]) -> list[dict[str
             {
                 "symbol": stock["symbol"],
                 "name": stock["name"],
+                "role": stock.get("role") or "watch",
+                "role_label": stock.get("role_label") or "",
                 "industry": config.get("industry", ""),
                 "profile": config.get("profile", ""),
             }

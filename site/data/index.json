@@ -1,25 +1,25 @@
 {
   "schema_version": 1,
-  "updated_at": "2026-12-29T16:31:53+08:00",
+  "updated_at": "2026-12-29T16:47:54+08:00",
   "latest": "2026-12-29",
   "total": 1,
   "entries": [
     {
       "date": "2026-12-29",
-      "generated_at": "2026-12-29T16:31:53+08:00",
-      "generated_label": "2026-12-29 16:31",
+      "generated_at": "2026-12-29T16:47:54+08:00",
+      "generated_label": "2026-12-29 16:47",
       "slot": "收盘后版",
-      "status": "partial",
-      "headline": "今日共整理 238 条公开信息，以下为综合关注度最高的要点",
-      "total_items": 238,
-      "watch_count": 6,
-      "positive_factors": 14,
+      "status": "ok",
+      "headline": "今日共整理 263 条公开信息：持仓 5 只、择机跟踪 2 只，以下为综合关注度最高的要点",
+      "total_items": 263,
+      "watch_count": 7,
+      "positive_factors": 11,
       "negative_factors": 2,
-      "events": 34,
+      "events": 32,
       "highlights": [
-        "恒瑞医药：H股公告-根据2026年H股股份计划授出受限制股份单位",
-        "万华化学：万华化学关于回购股份事项前十大股东和前十大无限售条件股东持股情况的…",
-        "恒瑞医药：恒瑞医药关于获得药物临床试验批准通知书的公告"
+        "海天瑞声：海天瑞声关于2026年员工持股计划非交易过户完成的公告",
+        "华大智造：第三届董事会第一次会议决议公告",
+        "华大智造：关于选举第三届董事会职工代表董事的公告"
       ],
       "file": "history/2026-12-29.json"
     }

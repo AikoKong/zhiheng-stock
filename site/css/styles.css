@@ -465,6 +465,8 @@ img, svg { max-width: 100%; }
 }
 .hero-stat.is-up b { color: #ffb9ad; }
 .hero-stat.is-down b { color: #a9e4c7; }
+.hero-stat.is-holding b { color: #ffdf9e; }
+.hero-stat.is-tracking b { color: #c9ebd8; }
 
 /* --------------------------------------------------------------------------
    Market indices
@@ -597,6 +599,43 @@ img, svg { max-width: 100%; }
 }
 .watch-foot strong { color: var(--pine-2); font-weight: 700; }
 .watch-stance { white-space: nowrap; }
+.role-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+.role-badge.holding { background: var(--pine); color: #fffdf6; border: 1px solid var(--pine); }
+.role-badge.tracking { background: var(--warn-soft); color: #7a4a0e; border: 1px solid #dfc59c; }
+.watch-group + .watch-group { margin-top: 24px; }
+.watch-group-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 0 2px;
+}
+.watch-group-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.watch-group-title h3 {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.15rem;
+  line-height: 1.4;
+  color: var(--ink);
+}
+.watch-group-count { font-size: 0.82rem; color: var(--muted); white-space: nowrap; }
+.watch-card.is-holding { border-top: 3px solid var(--pine); }
+.watch-card.is-tracking { border-top: 3px solid #c79a58; }
+.watch-card.is-holding:hover { border-color: var(--pine-3); border-top-color: var(--pine); }
+.watch-card.is-tracking:hover { border-color: #d4b382; border-top-color: #b7863f; }
+.watch-top-meta { display: flex; align-items: center; gap: 7px; flex-shrink: 0; }
 
 /* --------------------------------------------------------------------------
    Today's bullets
@@ -790,10 +829,14 @@ img, svg { max-width: 100%; }
   transition: border-color 0.16s ease, background 0.16s ease;
 }
 .stock-nav-btn:hover { border-color: #c8d7ce; }
+.stock-nav-btn.is-holding { border-left-color: var(--pine); }
+.stock-nav-btn.is-tracking { border-left-color: #c79a58; }
 .stock-nav-btn.is-active { border-left-color: var(--pine); background: #f1f6f2; border-color: #cfdfd5; }
+.stock-nav-btn.is-tracking.is-active { border-left-color: #b7863f; }
 .stock-nav-main { min-width: 0; }
 .stock-nav-name { display: block; font-weight: 700; font-size: 0.98rem; color: var(--ink); white-space: nowrap; }
-.stock-nav-code { display: block; font-size: 0.76rem; color: var(--muted); margin-top: 1px; }
+.stock-nav-code { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+.stock-nav-code .role-badge { font-size: 0.64rem; padding: 1px 6px; line-height: 1.5; }
 .stock-nav-quote { text-align: right; flex-shrink: 0; }
 .stock-nav-price { display: block; font-family: var(--font-num); font-weight: 700; font-size: 0.95rem; font-variant-numeric: tabular-nums; }
 .stock-nav-pct { display: block; font-size: 0.76rem; font-weight: 700; font-variant-numeric: tabular-nums; }

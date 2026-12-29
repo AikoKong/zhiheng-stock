@@ -103,6 +103,17 @@
     return Number(value) > 0 ? 'up' : 'down';
   }
 
+  function priceDigits(s) {
+    const p = s && s.quote ? s.quote.price : null;
+    return (s && s.asset_type === 'etf') || (isNum(p) && Math.abs(Number(p)) < 10) ? 3 : 2;
+  }
+  function fmtPrice(value, s) { return fmtNum(value, priceDigits(s)); }
+  function isHolding(s) { return !!(s && s.role === 'holding'); }
+  function roleLabel(s) { return (s && s.role_label) || (isHolding(s) ? '持仓' : '择机跟踪'); }
+  function roleBadge(s) {
+    return '<span class="role-badge ' + (isHolding(s) ? 'holding' : 'tracking') + '">' + esc(roleLabel(s)) + '</span>';
+  }
+
   function parseDateParts(iso) {
     if (!iso) return null;
     const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/);
@@ -240,7 +251,7 @@
       '</svg>';
   }
 
-  function chartStats(history) {
+  function chartStats(history, s) {
     const rows = (history || []).filter(function (r) { return r && isNum(r.close) && r.date; }).slice(-60);
     if (rows.length < 2) return '';
     let hi = rows[0], lo = rows[0];
@@ -252,8 +263,8 @@
     const last = Number(rows[rows.length - 1].close);
     const pct = first ? ((last / first - 1) * 100) : 0;
     return '<div class="chart-stats">' +
-      '<span>区间最高 <b>' + fmtNum(hi.close) + '</b>（' + esc(String(hi.date).slice(5)) + '）</span>' +
-      '<span>区间最低 <b>' + fmtNum(lo.close) + '</b>（' + esc(String(lo.date).slice(5)) + '）</span>' +
+      '<span>区间最高 <b>' + fmtPrice(hi.close, s) + '</b>（' + esc(String(hi.date).slice(5)) + '）</span>' +
+      '<span>区间最低 <b>' + fmtPrice(lo.close, s) + '</b>（' + esc(String(lo.date).slice(5)) + '）</span>' +
       '<span>区间累计 <b class="' + dirClass(pct) + '">' + fmtPct(pct) + '</b></span>' +
       '<span>交易日 <b>' + rows.length + '</b> 个（' + esc(rows[0].date) + ' 至 ' + esc(rows[rows.length - 1].date) + '）</span>' +
       '</div>';
@@ -352,26 +363,41 @@
   }
 
   function renderWatchGrid(stocks) {
-    const cards = (stocks || []).map(function (s) {
+    const list = stocks || [];
+    const held = list.filter(isHolding);
+    const tracking = list.filter(function (s) { return !isHolding(s); });
+    function cardHtml(s) {
       const q = s.quote || {};
       const dir = dirClass(q.change_pct);
       const hasPrice = isNum(q.price);
       const stance = (s.analysis || {}).stance || '中性';
       const total = (s.items || []).length;
-      return '<button type="button" class="watch-card" data-action="open-stock" data-symbol="' + esc(s.symbol) + '" aria-label="查看' + esc(s.name) + '行情与资讯">' +
-        '<div class="watch-top"><span class="watch-name">' + esc(s.name) + '</span><span class="watch-code">' + esc(s.symbol) + '</span></div>' +
+      const tone = isHolding(s) ? 'is-holding' : 'is-tracking';
+      return '<button type="button" class="watch-card ' + tone + '" data-action="open-stock" data-symbol="' + esc(s.symbol) + '" aria-label="查看' + esc(s.name) + '行情与资讯">' +
+        '<div class="watch-top"><span class="watch-name">' + esc(s.name) + '</span><span class="watch-top-meta">' + roleBadge(s) + '<span class="watch-code">' + esc(s.symbol) + '</span></span></div>' +
         '<div class="watch-price-row">' +
-        (hasPrice ? '<span class="watch-price ' + dir + '">' + fmtNum(q.price) + '</span><span class="watch-pct ' + dir + '">' + fmtPct(q.change_pct) + '</span>' : '<span class="muted">暂无行情</span>') +
+        (hasPrice ? '<span class="watch-price ' + dir + '">' + fmtPrice(q.price, s) + '</span><span class="watch-pct ' + dir + '">' + fmtPct(q.change_pct) + '</span>' : '<span class="muted">暂无行情</span>') +
         staleChip(!!q.stale, '上次行情') +
         '</div>' +
         '<div class="watch-spark">' + sparklineSvg(s.history) + '</div>' +
         '<div class="watch-foot"><span>资讯 ' + total + ' 条 · <span class="watch-stance">规则观点：' + esc(stance) + '</span></span><strong>查看详情 →</strong></div>' +
         '</button>';
-    }).join('');
+    }
+    function groupHtml(title, kicker, items, tone) {
+      if (!items.length) return '';
+      return '<div class="watch-group ' + tone + '">' +
+        '<div class="watch-group-head">' +
+        '<div class="watch-group-title"><span class="role-badge ' + tone.replace('is-', '') + '">' + esc(kicker) + '</span><h3>' + esc(title) + '</h3></div>' +
+        '<span class="watch-group-count">' + items.length + ' 只</span></div>' +
+        '<div class="watch-grid">' + items.map(cardHtml).join('') + '</div>' +
+        '</div>';
+    }
     return '<section class="section">' +
-      '<div class="section-head"><div><div class="section-kicker">Watchlist</div><h2 class="section-title">自选股一览</h2></div>' +
+      '<div class="section-head"><div><div class="section-kicker">Watchlist · 重点盯盘</div><h2 class="section-title">我的持仓与择机跟踪</h2></div>' +
       '<button type="button" class="section-link" data-action="go-tab" data-tab-target="stocks">查看每只股票详情 →</button></div>' +
-      (cards ? '<div class="watch-grid">' + cards + '</div>' : '<div class="card empty"><strong>还没有自选股</strong>请在 config/stocks.json 中添加股票后重新运行更新脚本。</div>') +
+      (held.length ? groupHtml('持仓 · 每天重点看', '持仓', held, 'is-holding') : '') +
+      (tracking.length ? groupHtml('择机买入 · 密切跟踪', '择机跟踪', tracking, 'is-tracking') : '') +
+      (!held.length && !tracking.length ? '<div class="card empty"><strong>还没有自选股</strong>请在 config/stocks.json 中添加股票后重新运行更新脚本。</div>' : '') +
       '</section>';
   }
 
@@ -484,7 +510,10 @@
     const run = d.run || {};
     const dateText = d.report_date_label || fmtFullDateCN(d.report_date) || '';
     const slots = [d.report_date_label ? dateText : '', d.slot || run.slot || ''].filter(Boolean).join(' · ');
-    const totalStocks = stats.watch_count != null ? stats.watch_count : (d.stocks || []).length;
+    const stocks = d.stocks || [];
+    const totalStocks = stats.watch_count != null ? stats.watch_count : stocks.length;
+    const heldCount = stats.holding_count != null ? stats.holding_count : stocks.filter(isHolding).length;
+    const trackingCount = stats.tracking_count != null ? stats.tracking_count : Math.max(totalStocks - heldCount, 0);
     return '<div class="tab-panel">' +
       '<div class="wrap">' +
       statusBanner(d) +
@@ -497,15 +526,17 @@
       '<div class="hero-foot"><span>生成时间：' + esc(d.generated_label || '—') + '（北京时间）</span><span>下一次自动更新：每天 08:00 / 18:00</span></div>' +
       '</div>' +
       '<div class="hero-stats">' +
-      '<div class="hero-stat"><b>' + esc(String(totalStocks)) + '</b><span>自选股（只）</span></div>' +
+      '<div class="hero-stat is-holding"><b>' + esc(String(heldCount)) + '</b><span>持仓 · 重点盯（只）</span></div>' +
+      '<div class="hero-stat is-tracking"><b>' + esc(String(trackingCount)) + '</b><span>择机跟踪（只）</span></div>' +
       '<div class="hero-stat"><b>' + esc(String(stats.total_items != null ? stats.total_items : 0)) + '</b><span>今日整理资讯（条）</span></div>' +
       '<div class="hero-stat is-up"><b>' + esc(String(stats.positive_factors != null ? stats.positive_factors : 0)) + '</b><span>潜在利好线索</span></div>' +
       '<div class="hero-stat is-down"><b>' + esc(String(stats.negative_factors != null ? stats.negative_factors : 0)) + '</b><span>潜在利空线索</span></div>' +
+      '<div class="hero-stat"><b>' + esc(String(totalStocks)) + '</b><span>自选股合计（只）</span></div>' +
       '</div>' +
       '</div></section>' +
+      renderWatchGrid(d.stocks) +
       renderIndicesSection(d.indices) +
       renderBulletsSection(ds.bullets, '今日重要资讯摘要', 'Today\'s Brief') +
-      renderWatchGrid(d.stocks) +
       renderFactorsSection(o) +
       renderEventsSection(o.events, '值得持续关注的重要事件', 'Watch Next') +
       renderDataNotes(d) +
@@ -519,9 +550,9 @@
     const q = s.quote || {};
     const dir = dirClass(q.change_pct);
     const hasPrice = isNum(q.price);
-    return '<button type="button" class="stock-nav-btn ' + (s.symbol === activeSymbol ? 'is-active' : '') + '" data-action="select-stock" data-symbol="' + esc(s.symbol) + '" aria-pressed="' + (s.symbol === activeSymbol ? 'true' : 'false') + '">' +
-      '<span class="stock-nav-main"><span class="stock-nav-name">' + esc(s.name) + '</span><span class="stock-nav-code">' + esc(s.symbol) + '</span></span>' +
-      '<span class="stock-nav-quote"><span class="stock-nav-price ' + dir + '">' + (hasPrice ? fmtNum(q.price) : '—') + '</span><span class="stock-nav-pct ' + dir + '">' + (hasPrice ? fmtPct(q.change_pct) : '暂无') + '</span></span>' +
+    return '<button type="button" class="stock-nav-btn ' + (isHolding(s) ? 'is-holding ' : 'is-tracking ') + (s.symbol === activeSymbol ? 'is-active' : '') + '" data-action="select-stock" data-symbol="' + esc(s.symbol) + '" aria-pressed="' + (s.symbol === activeSymbol ? 'true' : 'false') + '">' +
+      '<span class="stock-nav-main"><span class="stock-nav-name">' + esc(s.name) + '</span><span class="stock-nav-code">' + roleBadge(s) + ' ' + esc(s.symbol) + '</span></span>' +
+      '<span class="stock-nav-quote"><span class="stock-nav-price ' + dir + '">' + (hasPrice ? fmtPrice(q.price, s) : '—') + '</span><span class="stock-nav-pct ' + dir + '">' + (hasPrice ? fmtPct(q.change_pct) : '暂无') + '</span></span>' +
       '</button>';
   }
 
@@ -530,10 +561,10 @@
     const ccy = currencyLabel(s.currency);
     const unit = q.volume_unit || (s.market === 'CN' ? '手' : '股');
     const items = [
-      ['昨收', isNum(q.prev_close) ? fmtNum(q.prev_close) : '—'],
-      ['今开', isNum(q.open) ? fmtNum(q.open) : '—'],
-      ['最高', isNum(q.high) ? fmtNum(q.high) : '—'],
-      ['最低', isNum(q.low) ? fmtNum(q.low) : '—'],
+      ['昨收', isNum(q.prev_close) ? fmtPrice(q.prev_close, s) : '—'],
+      ['今开', isNum(q.open) ? fmtPrice(q.open, s) : '—'],
+      ['最高', isNum(q.high) ? fmtPrice(q.high, s) : '—'],
+      ['最低', isNum(q.low) ? fmtPrice(q.low, s) : '—'],
       ['成交量', isNum(q.volume) ? fmtBig(q.volume) + (unit || '') : '—'],
       ['成交额', isNum(q.amount) ? fmtBig(q.amount) + ccy : '—'],
       ['换手率', isNum(q.turnover_pct) ? Number(q.turnover_pct).toFixed(2) + '%' : '—'],
@@ -542,7 +573,7 @@
       ['市盈率', isNum(q.pe) ? fmtNum(q.pe) : '—'],
       ['市净率', isNum(q.pb) ? fmtNum(q.pb) : '—'],
       ['总市值', isNum(q.market_cap) ? fmtBig(q.market_cap) + ccy : '—'],
-      ['市场', s.market === 'CN' ? 'A股' : s.market === 'HK' ? '港股' : s.market === 'US' ? '美股' : (s.market || '—')],
+      ['市场', s.asset_type === 'etf' ? 'A股ETF' : s.market === 'CN' ? 'A股' : s.market === 'HK' ? '港股' : s.market === 'US' ? '美股' : (s.market || '—')],
     ];
     return '<div class="metrics-grid">' + items.map(function (m) {
       return '<div class="metric"><span>' + esc(m[0]) + '</span><b>' + esc(m[1]) + '</b></div>';
@@ -557,8 +588,8 @@
     }
     const dir = dirClass(q.change_pct);
     const staleText = q.stale ? ' · 展示上次成功行情（' + fmtDateTime(q.last_success_at || q.last_attempt_at) + '）' : '';
-    return '<div class="quote-price ' + dir + '">' + fmtNum(q.price) + '<small>' + esc(ccy) + '</small></div>' +
-      '<div class="quote-change ' + dir + '">' + fmtSigned(q.change) + ' ' + esc(ccy) + ' · ' + fmtPct(q.change_pct) + '</div>' +
+    return '<div class="quote-price ' + dir + '">' + fmtPrice(q.price, s) + '<small>' + esc(ccy) + '</small></div>' +
+      '<div class="quote-change ' + dir + '">' + fmtSigned(q.change, priceDigits(s)) + ' ' + esc(ccy) + ' · ' + fmtPct(q.change_pct) + '</div>' +
       '<div class="quote-asof">行情时间：' + esc(fmtDateTime(q.as_of)) + esc(staleText) + '</div>';
   }
 
@@ -586,7 +617,7 @@
       '<div class="stock-head">' +
       '<div>' +
       '<div class="stock-title-row"><h2 class="stock-title">' + esc(s.name) + '</h2><span class="stock-code">' + esc(s.symbol) + (s.exchange ? ' · ' + esc(s.exchange) : '') + '</span></div>' +
-      '<div class="stock-badges"><span class="chip chip-cat">' + esc(s.industry || '行业未标注') + '</span>' +
+      '<div class="stock-badges">' + roleBadge(s) + '<span class="chip chip-cat">' + esc(s.industry || '行业未标注') + '</span>' +
       staleChip(!!q.stale, '行情沿用上次成功数据') + staleChip(!!s.history_stale, '走势图沿用上次成功数据') +
       '</div>' +
       (s.profile ? '<p class="stock-profile">' + esc(s.profile) + '</p>' : '') +
@@ -599,7 +630,7 @@
       '<div class="card chart-card">' +
       '<div class="chart-head"><h3 class="chart-title">近 60 个交易日走势</h3><span class="chart-sub">收盘价 · 单位：' + esc(currencyLabel(s.currency)) + (s.history_stale ? ' · 历史数据沿用上次成功结果' : '') + '</span></div>' +
       '<div class="chart-wrap">' + priceChartSvg(s.history) + '</div>' +
-      chartStats(s.history) +
+      chartStats(s.history, s) +
       '</div>' +
 
       '<div class="card facts-card">' +
@@ -645,7 +676,7 @@
     }
     return '<div class="tab-panel"><div class="wrap">' +
       statusBanner(state.data) +
-      '<div class="tab-head"><h1>自选股行情与资讯</h1><p>左侧（手机上为上方横向列表）选择股票；每只股票包含最新行情、60 日走势、客观事实、规则分析、利好利空依据、全部资讯与官方渠道。</p></div>' +
+      '<div class="tab-head"><h1>持仓与跟踪股票</h1><p>持仓在前、择机跟踪在后；点击左侧（手机上为上方横向列表）切换股票，每只包含最新行情、60 日走势、客观事实、规则分析、利好利空依据、全部资讯与官方渠道。</p></div>' +
       '<div class="stock-layout">' +
       '<aside class="stock-nav" aria-label="自选股列表">' + stocks.map(function (s) { return stockNavButton(s, selected.symbol); }).join('') + '</aside>' +
       '<div class="stock-detail" id="stock-detail">' + renderStockDetail(selected) + '</div>' +

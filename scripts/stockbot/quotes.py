@@ -13,7 +13,7 @@ from .utils import (
 
 TENCENT_QUOTE_URL = "https://qt.gtimg.cn/q={keys}"
 TENCENT_KLINE_URL = (
-    "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={key},day,,,{count},qfq"
+    "https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param={key},day,,,{count},qfq"
 )
 EASTMONEY_QUOTE_URL = (
     "https://push2.eastmoney.com/api/qt/stock/get?secid={secid}&fltt=2&invt=2"

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import re
+import xml.etree.ElementTree as ET
+from email.utils import parsedate_to_datetime
 from typing import Any, Callable
 from urllib.parse import urljoin, urlsplit
 
@@ -277,6 +279,103 @@ def _generic(session, stock, cfg, timeout, max_items):
     return _generic_parse(response_text(resp), url, stock, final_url=resp.url), None
 
 
+def _rss(session, stock, cfg, timeout, max_items):
+    """Parse RSS 2.0 / Atom feeds used by some company newsrooms."""
+    url = cfg.get("news_url") or cfg.get("website")
+    if not url:
+        raise OfficialError("未配置官网新闻地址")
+    resp = session.get(url, headers={"Referer": url}, timeout=timeout)
+    resp.raise_for_status()
+    try:
+        root = ET.fromstring(resp.content)
+    except ET.ParseError as exc:
+        raise OfficialError(f"RSS 解析失败: {exc}") from exc
+
+    def local(tag: str) -> str:
+        return tag.rsplit("}", 1)[-1].lower()
+
+    def child_text(node, names: tuple[str, ...]) -> str:
+        for child in list(node):
+            if local(child.tag) in names:
+                return clean_text("".join(child.itertext()))
+        return ""
+
+    items: list[dict[str, Any]] = []
+    for entry in root.iter():
+        if local(entry.tag) not in ("item", "entry"):
+            continue
+        title = child_text(entry, ("title",))
+        href = ""
+        for child in list(entry):
+            if local(child.tag) == "link":
+                href = (child.attrib.get("href") or "".join(child.itertext()) or "").strip()
+                if href:
+                    break
+        date_text = child_text(entry, ("pubdate", "published", "updated", "date"))
+        published: Any = date_text
+        if date_text:
+            try:
+                published = parsedate_to_datetime(date_text)
+            except (TypeError, ValueError, IndexError):
+                published = date_text
+        snippet = child_text(entry, ("description", "summary", "content"))[:280]
+        if not title or not href:
+            continue
+        item = _news_item(stock, title=title, url=_absolute(resp.url, href), published=published, snippet=snippet)
+        if item:
+            items.append(item)
+    return items[:max_items], None
+
+def _dahua(session, stock, cfg, timeout, max_items):
+    url = cfg.get("news_url") or "https://www.dahuatech.com/cn/news"
+    soup, final_url = _soup(session, url, timeout)
+    items: list[dict[str, Any]] = []
+    for anchor in soup.select("a[href*='/cn/news/info/']"):
+        box = anchor.select_one("span.con") or anchor
+        title_node = box.find("h2")
+        date_node = box.select_one("p.time")
+        desc_node = box.select_one("p.font")
+        title = clean_text((title_node.get("title") if title_node else "") or (title_node.get_text(" ") if title_node else ""))
+        date_text = clean_text(date_node.get_text(" ")) if date_node else ""
+        if not title or not date_text:
+            continue
+        item = _news_item(
+            stock,
+            title=title,
+            url=_absolute(final_url, anchor.get("href", "").strip()),
+            published=date_text,
+            snippet=clean_text(desc_node.get_text(" ")) if desc_node else "",
+        )
+        if item:
+            items.append(item)
+    return items[:max_items], None
+
+
+def _hcfa(session, stock, cfg, timeout, max_items):
+    url = cfg.get("news_url") or "https://www.hcfa.cn/news/index/cid/10000.html"
+    soup, final_url = _soup(session, url, timeout)
+    items: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for anchor in soup.select("a[href*='mp.weixin.qq.com']"):
+        date_node = anchor.select_one(".time")
+        title_node = anchor.select_one(".title")
+        date_text = clean_text(date_node.get_text(" ")) if date_node else ""
+        title = clean_text(title_node.get_text(" ")) if title_node else ""
+        href = _absolute(final_url, anchor.get("href", "").strip())
+        if not title or not date_text or href in seen:
+            continue
+        seen.add(href)
+        item = _news_item(stock, title=title, url=href, published=date_text, snippet="禾川科技官网新闻中心转载的公司动态，点击查看微信公众号原文。")
+        if item:
+            items.append(item)
+    return items[:max_items], None
+
+
+def _none(session, stock, cfg, timeout, max_items):
+    note = cfg.get("news_note") or "该标的暂无可自动抓取的官网新闻，请通过下方官方渠道链接查看原文与公告。"
+    return [], note
+
+
 ADAPTERS: dict[str, Callable[..., tuple[list[dict[str, Any]], str | None]]] = {
     "moutai": _moutai,
     "pingan": _pingan,
@@ -286,6 +385,10 @@ ADAPTERS: dict[str, Callable[..., tuple[list[dict[str, Any]], str | None]]] = {
     "midea": _midea,
     "byd": _byd,
     "cmb": _cmb,
+    "rss": _rss,
+    "dahua": _dahua,
+    "hcfa": _hcfa,
+    "none": _none,
     "generic": _generic,
 }
 
@@ -299,7 +402,7 @@ def fetch_official_news(session, stock: dict[str, Any], settings: dict[str, Any]
     max_items = int(settings.get("official_news_count", 6))
     raw_items, note = adapter(session, stock, cfg, timeout, max_items)
     now = now_bj()
-    max_age = int(settings.get("official_news_max_age_days", 60))
+    max_age = int(cfg.get("max_age_days") or settings.get("official_news_max_age_days", 60))
     # Filter stale items, sort newest first, dedupe by URL/title.
     cleaned: list[dict[str, Any]] = []
     seen_urls: set[str] = set()

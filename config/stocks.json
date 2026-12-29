@@ -5,7 +5,7 @@
     "subtitle": "自选股资讯台",
     "owner_label": "自选股",
     "tagline": "把公开信息看清，把事实和判断分开",
-    "description": "面向个人与家人的每日股票资讯追踪看板：行情、公告、财报、官网新闻、媒体观察、行业政策与竞争对手动态。",
+    "description": "面向个人与家人的每日股票资讯追踪看板：重点盯住 5 只持仓和 2 只择机跟踪标的，整理行情、公告、财报、官网新闻、媒体观察、行业政策与竞争对手动态。",
     "timezone": "Asia/Shanghai"
   },
   "settings": {
@@ -55,165 +55,424 @@
   ],
   "stocks": [
     {
-      "symbol": "600519",
-      "name": "贵州茅台",
-      "market": "CN",
-      "exchange": "SH",
-      "currency": "CNY",
-      "industry": "白酒",
-      "industry_group": "消费",
-      "profile": "高端白酒龙头，核心产品为飞天茅台。经营表现通常与高端白酒需求、渠道库存、批价和产品结构升级相关。",
-      "keywords": ["白酒", "高端白酒", "酱香酒", "白酒行业", "酒企", "飞天茅台", "茅台酒"],
-      "media_queries": ["贵州茅台 600519", "贵州茅台"],
-      "industry_queries": ["白酒 行业 2026", "高端白酒 市场 渠道"],
-      "policy_queries": ["白酒 政策 消费税", "白酒 行业 监管"],
+      "symbol": "02228",
+      "name": "晶泰控股",
+      "market": "HK",
+      "exchange": "HKEX",
+      "currency": "HKD",
+      "asset_type": "stock",
+      "role": "holding",
+      "role_label": "持仓",
+      "industry": "AI制药",
+      "industry_group": "医药科技",
+      "profile": "AI 制药与科学智能平台公司，业务覆盖药物发现智能化平台、晶型预测和自动化实验室；经营表现与对外授权合作、订单交付及研发投入节奏相关。",
+      "keywords": [
+        "晶泰控股",
+        "晶泰科技",
+        "XtalPi",
+        "AI制药",
+        "AI药物发现",
+        "药物晶型",
+        "自动化实验室",
+        "科学智能",
+        "AI for Science"
+      ],
+      "media_queries": [
+        "晶泰控股 02228",
+        "晶泰科技"
+      ],
+      "industry_queries": [
+        "AI制药 行业 动态",
+        "AI药物研发 进展"
+      ],
+      "policy_queries": [
+        "AI制药 政策",
+        "生物医药 人工智能 政策"
+      ],
       "competitors": [
-        {"name": "五粮液", "symbol": "000858", "query": "五粮液 白酒"},
-        {"name": "泸州老窖", "symbol": "000568", "query": "泸州老窖 白酒"},
-        {"name": "山西汾酒", "symbol": "600809", "query": "山西汾酒 白酒"}
+        {
+          "name": "英矽智能",
+          "symbol": "03696",
+          "query": "英矽智能 AI制药"
+        },
+        {
+          "name": "药明康德",
+          "symbol": "603259",
+          "query": "药明康德 CXO"
+        },
+        {
+          "name": "成都先导",
+          "symbol": "688222",
+          "query": "成都先导 药物发现"
+        }
       ],
       "official": {
-        "website": "https://www.moutaichina.com/",
-        "news_url": "https://www.moutaichina.com/mtgf/xwzx/gsxw/index.html",
-        "ir_url": "https://www.moutaichina.com/mtgf/tzzgx/gsgg/index.html",
-        "financial_url": "https://www.moutaichina.com/mtgf/tzzgx/cwbg/index.html",
+        "website": "https://www.xtalpi.com/",
+        "news_url": "https://www.xtalpi.com/feed/",
+        "ir_url": "https://ir.xtalpi.com/cn/investor-relations/",
+        "financial_url": "https://ir.xtalpi.com/cn/investor-relations/",
         "news_label": "公司新闻",
-        "news_adapter": "moutai"
+        "news_adapter": "rss"
       }
     },
     {
-      "symbol": "601318",
-      "name": "中国平安",
-      "market": "CN",
-      "exchange": "SH",
-      "currency": "CNY",
-      "industry": "保险",
-      "industry_group": "金融",
-      "profile": "综合金融与保险集团，业务覆盖寿险、产险、银行、资产管理与医疗养老。经营表现通常与长端利率、权益市场、新业务价值和地产风险敞口相关。",
-      "keywords": ["保险", "寿险", "财险", "人身险", "险企", "保险业", "保险资金", "综合金融"],
-      "media_queries": ["中国平安 601318", "中国平安"],
-      "industry_queries": ["保险 行业 2026", "寿险 财险 保费"],
-      "policy_queries": ["保险 监管 偿付能力", "保险 预定利率 政策"],
-      "competitors": [
-        {"name": "中国人寿", "symbol": "601628", "query": "中国人寿 保险"},
-        {"name": "中国太保", "symbol": "601601", "query": "中国太保 保险"},
-        {"name": "新华保险", "symbol": "601336", "query": "新华保险 保险"}
-      ],
-      "official": {
-        "website": "https://www.pingan.cn/",
-        "news_url": "https://www.pingan.cn/zh/common/pinganxinwen_zh.shtml",
-        "ir_url": "https://www.pingan.cn/info/overview.shtml?version=new",
-        "financial_url": "https://www.pingan.cn/info/overview.shtml?version=new",
-        "news_label": "平安新闻",
-        "news_adapter": "pingan"
-      }
-    },
-    {
-      "symbol": "600900",
-      "name": "长江电力",
-      "market": "CN",
-      "exchange": "SH",
-      "currency": "CNY",
-      "industry": "水电",
-      "industry_group": "公用事业",
-      "profile": "大型水电运营商，运营长江干流梯级电站。经营表现通常与来水情况、发电量、电价机制、财务费用和分红政策相关。",
-      "keywords": ["水电", "电力", "来水", "发电量", "电价", "清洁能源", "梯级电站", "长江电力", "电力行业"],
-      "media_queries": ["长江电力 600900", "长江电力"],
-      "industry_queries": ["水电 行业 2026", "电力 发电量 电价"],
-      "policy_queries": ["电力 电价 政策", "水电 清洁能源 政策"],
-      "competitors": [
-        {"name": "华能水电", "symbol": "600025", "query": "华能水电 水电"},
-        {"name": "国投电力", "symbol": "600886", "query": "国投电力 水电"},
-        {"name": "川投能源", "symbol": "600674", "query": "川投能源 水电"}
-      ],
-      "official": {
-        "website": "https://www.cypc.com.cn/",
-        "news_url": "https://www.cypc.com.cn/cypc/zxgg99/xwzx29/ssxw/index.html",
-        "ir_url": "https://www.cypc.com.cn/cypc/tzzgx43/index.html",
-        "financial_url": "https://www.cypc.com.cn/cypc/tzzgx43/gsgg15/dqgg/ndbg92/index.html",
-        "news_label": "实时新闻",
-        "news_adapter": "cypc"
-      }
-    },
-    {
-      "symbol": "000333",
-      "name": "美的集团",
+      "symbol": "300953",
+      "name": "震裕科技",
       "market": "CN",
       "exchange": "SZ",
       "currency": "CNY",
-      "industry": "家电",
-      "industry_group": "可选消费",
-      "profile": "全球化家电与科技集团，主营空调、冰箱、洗衣机、厨卫及工业技术、机器人与自动化等业务。经营表现通常与内外销需求、以旧换新政策、原材料成本和海外扩张相关。",
-      "keywords": ["家电", "白电", "空调", "冰洗", "智能家居", "家电行业", "以旧换新", "家电出口"],
-      "media_queries": ["美的集团 000333", "美的集团"],
-      "industry_queries": ["家电 行业 2026", "空调 白电 出货"],
-      "policy_queries": ["家电 以旧换新 政策", "家电 行业 政策"],
+      "asset_type": "stock",
+      "role": "holding",
+      "role_label": "持仓",
+      "industry": "精密结构件/电机铁芯",
+      "industry_group": "机器人",
+      "profile": "精密结构件与电机铁芯供应商，产品用于新能源汽车锂电池、汽车电机及工业电机；业绩与新能源车、储能和机器人电机需求相关。",
+      "keywords": [
+        "震裕科技",
+        "精密结构件",
+        "电机铁芯",
+        "锂电池结构件",
+        "锂电结构件",
+        "马达铁芯",
+        "人形机器人",
+        "具身机器人"
+      ],
+      "media_queries": [
+        "震裕科技 300953",
+        "震裕科技"
+      ],
+      "industry_queries": [
+        "锂电结构件 行业 动态",
+        "电机铁芯 行业 动态",
+        "人形机器人 电机 产业链"
+      ],
+      "policy_queries": [
+        "新能源汽车 产业政策",
+        "机器人 产业 政策"
+      ],
       "competitors": [
-        {"name": "格力电器", "symbol": "000651", "query": "格力电器 家电"},
-        {"name": "海尔智家", "symbol": "600690", "query": "海尔智家 家电"},
-        {"name": "海信家电", "symbol": "000921", "query": "海信家电 家电"}
+        {
+          "name": "科达利",
+          "symbol": "002850",
+          "query": "科达利 锂电结构件"
+        },
+        {
+          "name": "长盈精密",
+          "symbol": "300115",
+          "query": "长盈精密 精密结构件"
+        },
+        {
+          "name": "信质集团",
+          "symbol": "002664",
+          "query": "信质集团 电机铁芯"
+        }
       ],
       "official": {
-        "website": "https://www.midea.com.cn/zh",
-        "news_url": "https://www.midea.com.cn/zh/about-midea/news",
-        "ir_url": "https://www.midea.com.cn/zh/Investors",
-        "financial_url": "https://www.midea.com.cn/zh/Investors/Financial_Reports",
-        "news_label": "美的新闻",
-        "news_adapter": "midea"
+        "website": "https://www.zhenyumould.com/",
+        "news_url": "",
+        "ir_url": "https://www.cninfo.com.cn/new/disclosure/stock?stockCode=300953&orgId=9900031708",
+        "financial_url": "https://www.cninfo.com.cn/new/disclosure/stock?stockCode=300953&orgId=9900031708",
+        "news_label": "官网新闻",
+        "news_adapter": "none",
+        "news_note": "公司官网以图片/动态页面为主，暂未解析到可自动抓取的带日期新闻；公司公告与财报已从巨潮资讯网同步，点击上方官方渠道可查看原文。"
       }
     },
     {
-      "symbol": "600276",
-      "name": "恒瑞医药",
+      "symbol": "688787",
+      "name": "海天瑞声",
       "market": "CN",
       "exchange": "SH",
       "currency": "CNY",
-      "industry": "创新药",
-      "industry_group": "医药",
-      "profile": "创新药与高端仿制药企业，覆盖肿瘤、代谢、自身免疫等治疗领域。经营表现通常与创新药放量、研发管线、对外授权、医保谈判和集采政策相关。",
-      "keywords": ["创新药", "医药", "药品", "临床", "医保", "集采", "仿制药", "药企", "医药行业", "临床试验"],
-      "media_queries": ["恒瑞医药 600276", "恒瑞医药"],
-      "industry_queries": ["创新药 行业 2026", "医药 医保 集采"],
-      "policy_queries": ["创新药 医保 政策", "医药 集采 政策"],
+      "asset_type": "stock",
+      "role": "holding",
+      "role_label": "持仓",
+      "industry": "AI数据服务",
+      "industry_group": "人工智能",
+      "profile": "AI 训练数据服务商，提供语音、文本、图像及多模态训练数据；业务与人工智能大模型、智能语音和具身智能数据需求相关。",
+      "keywords": [
+        "海天瑞声",
+        "训练数据",
+        "数据标注",
+        "AI数据",
+        "语音数据",
+        "多模态数据",
+        "数据集"
+      ],
+      "media_queries": [
+        "海天瑞声 688787",
+        "海天瑞声"
+      ],
+      "industry_queries": [
+        "AI训练数据 行业 动态",
+        "数据标注 产业 动态"
+      ],
+      "policy_queries": [
+        "数据要素 政策",
+        "人工智能 数据 政策"
+      ],
       "competitors": [
-        {"name": "百济神州", "symbol": "688235", "query": "百济神州 创新药"},
-        {"name": "石药集团", "symbol": "1093.HK", "query": "石药集团 创新药"},
-        {"name": "信达生物", "symbol": "1801.HK", "query": "信达生物 创新药"}
+        {
+          "name": "科大讯飞",
+          "symbol": "002230",
+          "query": "科大讯飞 人工智能"
+        },
+        {
+          "name": "拓尔思",
+          "symbol": "300229",
+          "query": "拓尔思 人工智能"
+        },
+        {
+          "name": "云从科技",
+          "symbol": "688327",
+          "query": "云从科技 人工智能"
+        }
       ],
       "official": {
-        "website": "https://www.hengrui.com/",
-        "news_url": "https://www.hengrui.com/media/index.html",
-        "ir_url": "https://www.hengrui.com/investor/index.html",
-        "financial_url": "https://www.hengrui.com/investor/index.html",
-        "news_label": "恒瑞新闻",
-        "news_adapter": "hengrui"
+        "website": "https://www.haitianruisheng.com/",
+        "news_url": "https://www.haitianruisheng.com/aboutus/news/catid-23.htm",
+        "ir_url": "https://www.haitianruisheng.com/",
+        "financial_url": "http://star.sse.com.cn/star/market/stocklist/info/announcement/index.shtml?COMPANY_CODE=688787",
+        "news_label": "公司新闻",
+        "news_adapter": "generic"
       }
     },
     {
-      "symbol": "600309",
-      "name": "万华化学",
+      "symbol": "688320",
+      "name": "禾川科技",
       "market": "CN",
       "exchange": "SH",
       "currency": "CNY",
-      "industry": "化工新材料",
-      "industry_group": "基础化工",
-      "profile": "全球聚氨酯（MDI）龙头，业务覆盖聚氨酯、石化、精细化学品及新材料。经营表现通常与MDI价格与价差、产能投放、下游需求和石化景气度相关。",
-      "keywords": ["万华化学", "化工", "聚氨酯", "MDI", "石化", "新材料", "化工行业", "异氰酸酯"],
-      "media_queries": ["万华化学 600309", "万华化学"],
-      "industry_queries": ["化工 行业 2026", "MDI 聚氨酯 价格"],
-      "policy_queries": ["化工 行业 政策 安全环保", "新材料 政策"],
+      "asset_type": "stock",
+      "role": "holding",
+      "role_label": "持仓",
+      "industry": "工业自动化",
+      "industry_group": "机器人",
+      "profile": "工业自动化企业，主营伺服系统、PLC、变频器及机器人关节部件；与制造业自动化升级、锂电光伏设备和机器人产业链相关。",
+      "keywords": [
+        "禾川科技",
+        "禾川",
+        "伺服系统",
+        "伺服驱动器",
+        "工业自动化",
+        "PLC",
+        "机器人关节",
+        "人形机器人"
+      ],
+      "media_queries": [
+        "禾川科技 688320",
+        "禾川科技"
+      ],
+      "industry_queries": [
+        "伺服系统 行业 动态",
+        "工业自动化 行业 动态",
+        "人形机器人 零部件"
+      ],
+      "policy_queries": [
+        "智能制造 政策",
+        "机器人 产业 政策"
+      ],
       "competitors": [
-        {"name": "华鲁恒升", "symbol": "600426", "query": "华鲁恒升 化工"},
-        {"name": "卫星化学", "symbol": "002648", "query": "卫星化学 化工"},
-        {"name": "沧州大化", "symbol": "600230", "query": "沧州大化 MDI"}
+        {
+          "name": "汇川技术",
+          "symbol": "300124",
+          "query": "汇川技术 工业自动化"
+        },
+        {
+          "name": "埃斯顿",
+          "symbol": "002747",
+          "query": "埃斯顿 工业机器人"
+        },
+        {
+          "name": "信捷电气",
+          "symbol": "603416",
+          "query": "信捷电气 工业自动化"
+        }
       ],
       "official": {
-        "website": "https://www.whchem.com/",
-        "news_url": "https://www.whchem.com/column/100/",
-        "ir_url": "https://www.whchem.com/column/84/",
-        "financial_url": "https://www.whchem.com/column/84/",
-        "news_label": "万华新闻",
-        "news_adapter": "wanhua"
+        "website": "https://www.hcfa.cn/",
+        "news_url": "https://www.hcfa.cn/news/index/cid/10000.html",
+        "ir_url": "https://www.hcfa.cn/investor/index.html",
+        "financial_url": "https://www.hcfa.cn/investor/disclose.html",
+        "news_label": "公司新闻",
+        "news_adapter": "hcfa",
+        "max_age_days": 180
+      }
+    },
+    {
+      "symbol": "159530",
+      "name": "机器人ETF易方达",
+      "market": "CN",
+      "exchange": "SZ",
+      "currency": "CNY",
+      "asset_type": "etf",
+      "role": "holding",
+      "role_label": "持仓",
+      "industry": "机器人指数ETF",
+      "industry_group": "机器人",
+      "profile": "跟踪国证机器人产业指数的 ETF，持仓覆盖机器人产业链公司；净值走势主要跟随机器人板块整体表现。",
+      "keywords": [
+        "机器人ETF易方达",
+        "机器人ETF",
+        "国证机器人产业指数",
+        "机器人产业",
+        "人形机器人",
+        "具身智能"
+      ],
+      "media_queries": [
+        "机器人ETF易方达",
+        "国证机器人产业指数"
+      ],
+      "industry_queries": [
+        "机器人 产业 动态",
+        "人形机器人 产业链 动态"
+      ],
+      "policy_queries": [
+        "机器人 产业 政策",
+        "智能制造 政策"
+      ],
+      "competitors": [
+        {
+          "name": "机器人ETF华夏",
+          "symbol": "562500",
+          "query": "机器人ETF 华夏"
+        },
+        {
+          "name": "机器人ETF天弘",
+          "symbol": "159770",
+          "query": "机器人ETF 天弘"
+        }
+      ],
+      "official": {
+        "website": "https://www.efunds.com.cn/fund/159530_org.shtml",
+        "news_url": "",
+        "ir_url": "https://www.efunds.com.cn/lm/jgfw/xxpl/",
+        "financial_url": "https://fundf10.eastmoney.com/jjgg_159530.html",
+        "news_label": "基金公告",
+        "news_adapter": "none",
+        "news_note": "ETF 无单一公司官网新闻；基金公告与定期报告已从天天基金披露页同步，基金资料可点击易方达官网查看。"
+      }
+    },
+    {
+      "symbol": "688114",
+      "name": "华大智造",
+      "market": "CN",
+      "exchange": "SH",
+      "currency": "CNY",
+      "asset_type": "stock",
+      "role": "tracking",
+      "role_label": "择机跟踪",
+      "industry": "基因测序设备",
+      "industry_group": "医药科技",
+      "profile": "基因测序仪及生命科学仪器厂商，产品覆盖测序仪、自动化样本处理和实验室自动化；与医疗机构设备采购、基因测序应用和海外监管环境相关。",
+      "keywords": [
+        "华大智造",
+        "基因测序仪",
+        "测序仪",
+        "基因测序",
+        "生命科学仪器",
+        "实验室自动化",
+        "多组学",
+        "T1+"
+      ],
+      "media_queries": [
+        "华大智造 688114",
+        "华大智造"
+      ],
+      "industry_queries": [
+        "基因测序 行业 动态",
+        "生命科学仪器 行业 动态"
+      ],
+      "policy_queries": [
+        "医疗器械 政策",
+        "基因测序 政策",
+        "生物医药 政策"
+      ],
+      "competitors": [
+        {
+          "name": "诺禾致源",
+          "symbol": "688315",
+          "query": "诺禾致源 基因测序"
+        },
+        {
+          "name": "贝瑞基因",
+          "symbol": "000710",
+          "query": "贝瑞基因 基因测序"
+        },
+        {
+          "name": "迈瑞医疗",
+          "symbol": "300760",
+          "query": "迈瑞医疗 医疗器械"
+        }
+      ],
+      "official": {
+        "website": "https://www.mgi-tech.com/",
+        "news_url": "",
+        "ir_url": "https://www.mgi-tech.com/investors.html",
+        "financial_url": "https://www.cninfo.com.cn/new/disclosure/stock?stockCode=688114&orgId=9900046518",
+        "news_label": "官网新闻",
+        "news_adapter": "none",
+        "news_note": "公司官网新闻中心为动态加载页面，暂未解析到可自动抓取的带日期新闻；公司公告与财报已从巨潮资讯网同步，可点击公司官网或投资者关系页查看。"
+      }
+    },
+    {
+      "symbol": "002236",
+      "name": "大华股份",
+      "market": "CN",
+      "exchange": "SZ",
+      "currency": "CNY",
+      "asset_type": "stock",
+      "role": "tracking",
+      "role_label": "择机跟踪",
+      "industry": "智能物联/安防",
+      "industry_group": "人工智能",
+      "profile": "以视频为核心的智慧物联解决方案与运营服务商，产品覆盖视频监控、智能物联和机器视觉；与政府及企业数字化需求、海外市场相关。",
+      "keywords": [
+        "大华股份",
+        "大华技术",
+        "视频监控",
+        "智慧物联",
+        "安防",
+        "机器视觉",
+        "AIoT"
+      ],
+      "media_queries": [
+        "大华股份 002236",
+        "大华股份"
+      ],
+      "industry_queries": [
+        "安防 行业 动态",
+        "智慧物联 行业 动态",
+        "机器视觉 行业 动态"
+      ],
+      "policy_queries": [
+        "数字中国 政策",
+        "人工智能 政策",
+        "安防 监管 政策"
+      ],
+      "competitors": [
+        {
+          "name": "海康威视",
+          "symbol": "002415",
+          "query": "海康威视 安防"
+        },
+        {
+          "name": "萤石网络",
+          "symbol": "688475",
+          "query": "萤石网络 智能物联"
+        },
+        {
+          "name": "千方科技",
+          "symbol": "002373",
+          "query": "千方科技 智慧交通"
+        }
+      ],
+      "official": {
+        "website": "https://www.dahuatech.com/cn",
+        "news_url": "https://www.dahuatech.com/cn/news",
+        "ir_url": "https://www.dahuatech.com/cn/supplier/investor.html",
+        "financial_url": "https://www.cninfo.com.cn/new/disclosure/stock?stockCode=002236&orgId=9900004625",
+        "news_label": "公司新闻",
+        "news_adapter": "dahua"
       }
     }
   ]
