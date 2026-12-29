@@ -21,7 +21,7 @@
   const CURRENCY_LABELS = { CNY: '元', HKD: '港元', USD: '美元' };
   const STANCE_CLASS = { 偏积极: 'positive', 偏谨慎: 'negative', 多空交织: 'watch', 中性: 'neutral' };
   const STOCK_CATEGORY_ORDER = ['announcement', 'financial_report', 'official_news', 'media', 'industry', 'policy', 'competitor'];
-  const NEWS_CATEGORY_ORDER = ['announcement', 'financial_report', 'official_news', 'media'];
+  const NEWS_CATEGORY_ORDER = ['announcement', 'financial_report', 'official_news', 'media', 'industry', 'policy', 'competitor'];
   const FONT_KEY = 'zhiheng_font_size';
   const NEWS_PAGE_SIZE = 30;
 
@@ -31,6 +31,7 @@
     tab: 'overview',
     selectedStock: null,
     stockFilter: 'all',
+    roleFilter: 'all',
     newsCategory: 'all',
     newsStock: 'all',
     newsLimit: NEWS_PAGE_SIZE,
@@ -355,9 +356,10 @@
         '<div class="bullet-side">' + chipBias(b.bias, b.bias_label) + '</div>' +
         '</div>';
     }).join('');
-    return '<section class="section">' +
+    return '<section class="section" id="daily-bullets">' +
       '<div class="section-head"><div><div class="section-kicker">' + esc(kicker || 'Daily Brief') + '</div><h2 class="section-title">' + esc(title || '今日要点') + '</h2></div>' +
-      '<p class="section-note">按公开信息的关注度与时效综合排序，点击标题看原文</p></div>' +
+      '<div class="section-head-side"><p class="section-note">按公开信息的关注度与时效综合排序，点击标题看原文</p>' +
+      '<button type="button" class="section-link" data-action="open-news-all">查看全部整理资讯 →</button></div></div>' +
       (items.length ? '<div class="card bullets-card">' + body + '</div>' : '<div class="card empty"><strong>本次暂无要点</strong>未获取到可用的最新资讯，请查看数据说明或稍后再试。</div>') +
       '</section>';
   }
@@ -445,14 +447,14 @@
   function renderFactorsSection(overview) {
     const pos = overview.positive_factors || [];
     const neg = overview.negative_factors || [];
-    return '<section class="section">' +
+    return '<section class="section" id="factors">' +
       '<div class="section-head"><div><div class="section-kicker">Catalysts & Risks</div><h2 class="section-title">潜在利好与利空因素</h2></div>' +
       '<p class="section-note">规则化归纳，每条附判断依据；属于分析判断，不构成买卖指令</p></div>' +
       '<div class="two-col">' +
-      '<div class="card factor-section"><div class="factor-head"><span class="factor-dot positive"></span><h3 class="factor-title positive">潜在利好因素</h3><span class="factor-count">展示 ' + Math.min(pos.length, 6) + ' / ' + pos.length + ' 条</span></div>' +
+      '<div class="card factor-section" id="factors-positive"><div class="factor-head"><span class="factor-dot positive"></span><h3 class="factor-title positive">潜在利好因素</h3><span class="factor-count">展示 ' + Math.min(pos.length, 6) + ' / ' + pos.length + ' 条</span></div>' +
       '<p class="factor-sub">根据标题/摘要中的增持回购、分红、业绩增长、订单合作、政策支持等关键词识别。</p>' +
       factorItemsHtml(pos.slice(0, 6), 'positive', { showStock: true }) + '</div>' +
-      '<div class="card factor-section"><div class="factor-head"><span class="factor-dot negative"></span><h3 class="factor-title negative">潜在利空因素</h3><span class="factor-count">展示 ' + Math.min(neg.length, 6) + ' / ' + neg.length + ' 条</span></div>' +
+      '<div class="card factor-section" id="factors-negative"><div class="factor-head"><span class="factor-dot negative"></span><h3 class="factor-title negative">潜在利空因素</h3><span class="factor-count">展示 ' + Math.min(neg.length, 6) + ' / ' + neg.length + ' 条</span></div>' +
       '<p class="factor-sub">根据减持、业绩下滑、监管处罚、诉讼、停产、解禁质押等关键词识别。</p>' +
       factorItemsHtml(neg.slice(0, 6), 'negative', { showStock: true }) + '</div>' +
       '</div></section>';
@@ -524,14 +526,18 @@
       '<h1 class="hero-title">今日资讯总览</h1>' +
       '<p class="hero-headline">' + esc(ds.headline || '今日公开信息已整理完成，请查看下方要点。') + '</p>' +
       '<div class="hero-foot"><span>生成时间：' + esc(d.generated_label || '—') + '（北京时间）</span><span>下一次自动更新：每天 08:00 / 18:00</span></div>' +
+      '<div class="hero-quick-row">' +
+      '<button type="button" class="hero-quick-link" data-action="scroll-to" data-target-id="daily-bullets">先看今日要点 ↓</button>' +
+      '<button type="button" class="hero-quick-link" data-action="open-news-all">看全部整理资讯 →</button>' +
+      '</div>' +
       '</div>' +
       '<div class="hero-stats">' +
-      '<div class="hero-stat is-holding"><b>' + esc(String(heldCount)) + '</b><span>持仓 · 重点盯（只）</span></div>' +
-      '<div class="hero-stat is-tracking"><b>' + esc(String(trackingCount)) + '</b><span>择机跟踪（只）</span></div>' +
-      '<div class="hero-stat"><b>' + esc(String(stats.total_items != null ? stats.total_items : 0)) + '</b><span>今日整理资讯（条）</span></div>' +
-      '<div class="hero-stat is-up"><b>' + esc(String(stats.positive_factors != null ? stats.positive_factors : 0)) + '</b><span>潜在利好线索</span></div>' +
-      '<div class="hero-stat is-down"><b>' + esc(String(stats.negative_factors != null ? stats.negative_factors : 0)) + '</b><span>潜在利空线索</span></div>' +
-      '<div class="hero-stat"><b>' + esc(String(totalStocks)) + '</b><span>自选股合计（只）</span></div>' +
+      '<button type="button" class="hero-stat is-clickable is-holding" data-action="open-stocks-role" data-role="holding" aria-label="查看 ' + esc(String(heldCount)) + ' 只持仓股票"><b>' + esc(String(heldCount)) + '</b><span>持仓 · 重点盯（只）</span></button>' +
+      '<button type="button" class="hero-stat is-clickable is-tracking" data-action="open-stocks-role" data-role="tracking" aria-label="查看 ' + esc(String(trackingCount)) + ' 只择机跟踪股票"><b>' + esc(String(trackingCount)) + '</b><span>择机跟踪（只）</span></button>' +
+      '<button type="button" class="hero-stat is-clickable" data-action="open-news-all" aria-label="查看今日全部整理资讯"><b>' + esc(String(stats.total_items != null ? stats.total_items : 0)) + '</b><span>今日整理资讯（条）</span></button>' +
+      '<button type="button" class="hero-stat is-clickable is-up" data-action="scroll-to" data-target-id="factors" data-flash-id="factors-positive" aria-label="查看潜在利好线索"><b>' + esc(String(stats.positive_factors != null ? stats.positive_factors : 0)) + '</b><span>潜在利好线索</span></button>' +
+      '<button type="button" class="hero-stat is-clickable is-down" data-action="scroll-to" data-target-id="factors" data-flash-id="factors-negative" aria-label="查看潜在利空线索"><b>' + esc(String(stats.negative_factors != null ? stats.negative_factors : 0)) + '</b><span>潜在利空线索</span></button>' +
+      '<button type="button" class="hero-stat is-clickable" data-action="open-stocks-role" data-role="all" aria-label="查看全部 ' + esc(String(totalStocks)) + ' 只自选股"><b>' + esc(String(totalStocks)) + '</b><span>自选股合计（只）</span></button>' +
       '</div>' +
       '</div></section>' +
       renderWatchGrid(d.stocks) +
@@ -664,11 +670,27 @@
   }
 
   function renderStocks() {
-    const stocks = (state.data && state.data.stocks) || [];
-    if (!stocks.length) {
+    const allStocks = (state.data && state.data.stocks) || [];
+    if (!allStocks.length) {
       return '<div class="tab-panel"><div class="wrap">' + statusBanner(state.data) +
         '<div class="card empty" style="margin-top:20px"><strong>还没有可展示的自选股</strong>请检查 config/stocks.json，并在数据更新成功后刷新页面。</div></div></div>';
     }
+    const roleFilter = (state.roleFilter === 'holding' || state.roleFilter === 'tracking') ? state.roleFilter : 'all';
+    state.roleFilter = roleFilter;
+    const stocks = allStocks.filter(function (s) {
+      if (roleFilter === 'holding') return isHolding(s);
+      if (roleFilter === 'tracking') return !isHolding(s);
+      return true;
+    });
+    const heldCount = allStocks.filter(isHolding).length;
+    const trackingCount = allStocks.length - heldCount;
+    const roleChips = [
+      ['all', '全部', allStocks.length],
+      ['holding', '持仓', heldCount],
+      ['tracking', '择机跟踪', trackingCount]
+    ].map(function (r) {
+      return '<button type="button" class="filter-chip ' + (roleFilter === r[0] ? 'is-active' : '') + '" data-action="stock-role" data-role="' + r[0] + '" aria-pressed="' + (roleFilter === r[0] ? 'true' : 'false') + '">' + esc(r[1]) + '（' + r[2] + '）</button>';
+    }).join('');
     let selected = stocks.find(function (s) { return s.symbol === state.selectedStock; });
     if (!selected) {
       selected = stocks[0];
@@ -676,7 +698,8 @@
     }
     return '<div class="tab-panel"><div class="wrap">' +
       statusBanner(state.data) +
-      '<div class="tab-head"><h1>持仓与跟踪股票</h1><p>持仓在前、择机跟踪在后；点击左侧（手机上为上方横向列表）切换股票，每只包含最新行情、60 日走势、客观事实、规则分析、利好利空依据、全部资讯与官方渠道。</p></div>' +
+      '<div class="tab-head"><h1>持仓与跟踪股票</h1><p>默认持仓在前、择机跟踪在后；点下方按钮可只看“持仓”或“择机跟踪”，点左侧（手机上为上方横向列表）切换股票，每只包含最新行情、60 日走势、客观事实、规则分析、利好利空依据、全部资讯与官方渠道。</p></div>' +
+      '<div class="chips-row role-filter-row" role="group" aria-label="按持仓或择机跟踪筛选">' + roleChips + '</div>' +
       '<div class="stock-layout">' +
       '<aside class="stock-nav" aria-label="自选股列表">' + stocks.map(function (s) { return stockNavButton(s, selected.symbol); }).join('') + '</aside>' +
       '<div class="stock-detail" id="stock-detail">' + renderStockDetail(selected) + '</div>' +
@@ -724,8 +747,7 @@
   }
 
   function renderNews() {
-    // This tab focuses on announcements, reports, official news and media coverage;
-    // industry / policy / competitor items live in the Industry tab.
+    // Chronological list of all deduplicated items; the Industry tab offers a grouped view.
     const all = collectAllItems().filter(function (i) { return NEWS_CATEGORY_ORDER.includes(i.category); });
     const stocks = (state.data && state.data.stocks) || [];
     const categoryFiltered = all.filter(function (i) {
@@ -770,7 +792,7 @@
 
     return '<div class="tab-panel"><div class="wrap">' +
       statusBanner(state.data) +
-      '<div class="tab-head"><h1>重要新闻与公告</h1><p>汇总自选股的交易所公告、定期报告、公司官网新闻与主流财经媒体报道，按发布时间由新到旧排列。每条均可点开原文；公告日期为交易所披露日期，官网新闻部分为页面更新日期并已标注。</p></div>' +
+      '<div class="tab-head"><h1>全部整理资讯</h1><p>按发布时间由新到旧汇总自选股的交易所公告、定期报告、公司官网新闻、主流财经媒体报道，以及行业、政策与竞争对手动态；可用上方分类和股票筛选缩小范围，每条均可点开原文。</p></div>' +
       '<div class="filter-bar">' +
       '<div class="chips-row" style="margin:0">' + catChips + '</div>' +
       '<label class="select-control" for="news-stock-select"><span>只看股票</span><select id="news-stock-select">' + stockOptions + '</select></label>' +
@@ -1006,6 +1028,16 @@
   /* ------------------------------------------------------------------
      Event handling
      ------------------------------------------------------------------ */
+  function stickyOffset() {
+    const header = document.querySelector('.site-header');
+    const nav = document.querySelector('.tabs-nav');
+    const bottom = Math.max(
+      header ? header.getBoundingClientRect().bottom : 0,
+      nav ? nav.getBoundingClientRect().bottom : 0
+    );
+    return bottom + 16;
+  }
+
   function onDocumentClick(event) {
     if (!event.target || typeof event.target.closest !== 'function') return;
     const tabBtn = event.target.closest('.tab-btn[data-tab]');
@@ -1023,9 +1055,61 @@
     const action = target.dataset.action;
     if (action === 'go-tab') {
       switchTab(target.dataset.tabTarget || 'overview');
+    } else if (action === 'open-stocks-role') {
+      const role = target.dataset.role || 'all';
+      state.roleFilter = (role === 'holding' || role === 'tracking') ? role : 'all';
+      const allStocks = (state.data && state.data.stocks) || [];
+      const scoped = allStocks.filter(function (s) {
+        if (state.roleFilter === 'holding') return isHolding(s);
+        if (state.roleFilter === 'tracking') return !isHolding(s);
+        return true;
+      });
+      state.selectedStock = scoped.length ? scoped[0].symbol : null;
+      state.stockFilter = 'all';
+      switchTab('stocks');
+    } else if (action === 'open-news-all') {
+      state.newsCategory = 'all';
+      state.newsStock = 'all';
+      state.newsLimit = NEWS_PAGE_SIZE;
+      switchTab('news');
+    } else if (action === 'scroll-to') {
+      const targetId = target.dataset.targetId || '';
+      let el = document.getElementById(targetId);
+      if (targetId === 'factors' && window.matchMedia('(max-width: 980px)').matches && target.dataset.flashId) {
+        // On narrow screens the positive and negative columns are stacked: jump directly to the chosen one.
+        el = document.getElementById(target.dataset.flashId) || el;
+      }
+      const flashEl = document.getElementById(target.dataset.flashId || targetId) || el;
+      if (el) {
+        const top = el.getBoundingClientRect().top + window.scrollY - stickyOffset();
+        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        if (flashEl) {
+          flashEl.classList.remove('is-flash');
+          void flashEl.offsetWidth;
+          flashEl.classList.add('is-flash');
+          window.setTimeout(function () { flashEl.classList.remove('is-flash'); }, 2200);
+        }
+      }
+    } else if (action === 'stock-role') {
+      state.roleFilter = target.dataset.role || 'all';
+      const allStocks = (state.data && state.data.stocks) || [];
+      const scoped = allStocks.filter(function (s) {
+        if (state.roleFilter === 'holding') return isHolding(s);
+        if (state.roleFilter === 'tracking') return !isHolding(s);
+        return true;
+      });
+      state.selectedStock = scoped.length ? scoped[0].symbol : null;
+      state.stockFilter = 'all';
+      render();
+      const layout = document.querySelector('.role-filter-row');
+      if (layout) {
+        const top = layout.getBoundingClientRect().top + window.scrollY - stickyOffset();
+        window.scrollTo({ top: Math.max(0, top), behavior: 'auto' });
+      }
     } else if (action === 'open-stock') {
       state.selectedStock = target.dataset.symbol;
       state.stockFilter = 'all';
+      state.roleFilter = 'all';
       switchTab('stocks');
     } else if (action === 'select-stock') {
       state.selectedStock = target.dataset.symbol;

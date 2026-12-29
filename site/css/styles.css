@@ -467,6 +467,38 @@ img, svg { max-width: 100%; }
 .hero-stat.is-down b { color: #a9e4c7; }
 .hero-stat.is-holding b { color: #ffdf9e; }
 .hero-stat.is-tracking b { color: #c9ebd8; }
+.hero-stat.is-clickable {
+  appearance: none; -webkit-appearance: none;
+  font: inherit; color: inherit; text-align: left;
+  cursor: pointer; position: relative;
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.hero-stat.is-clickable::after {
+  content: '→'; position: absolute; top: 10px; right: 12px;
+  font-size: 0.9rem; color: rgba(255, 255, 255, 0.42);
+  transition: transform 0.16s ease, color 0.16s ease;
+}
+.hero-stat.is-clickable:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.34);
+  transform: translateY(-1px);
+}
+.hero-stat.is-clickable:hover::after { transform: translateX(3px); color: #fffdf7; }
+.hero-stat.is-clickable:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.hero-stat.is-clickable:active { transform: translateY(0); }
+.hero-quick-row { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.hero-quick-link {
+  background: none; border: 0; padding: 0; font: inherit;
+  color: #ffe3a4; text-decoration: underline; text-underline-offset: 3px;
+  cursor: pointer; white-space: nowrap;
+}
+.hero-quick-link:hover { color: #fff4d6; }
+.section-head-side { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+#daily-bullets, #factors, #factors-positive, #factors-negative { scroll-margin-top: 104px; }
+.factor-section.is-flash { outline: 4px solid rgba(23, 84, 94, 0.42); outline-offset: 4px; box-shadow: 0 0 0 8px rgba(23, 84, 94, 0.08), var(--shadow-sm); }
+#factors-positive.is-flash { outline-color: #4f7f4a; box-shadow: 0 0 0 8px rgba(79, 127, 74, 0.14), var(--shadow-sm); }
+#factors-negative.is-flash { outline-color: #b4462f; box-shadow: 0 0 0 8px rgba(180, 70, 47, 0.14), var(--shadow-sm); }
+.role-filter-row { margin: -4px 0 16px; }
 
 /* --------------------------------------------------------------------------
    Market indices
