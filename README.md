@@ -12,7 +12,7 @@
 
 1. **今日资讯总览**：持仓 5 只与择机跟踪 2 只分开置顶展示，随后是今日要点、主要指数、潜在利好与利空（附判断依据和原文）、值得持续关注的事件、数据来源状态。
 2. **持仓与跟踪股票**：每只股票的实时行情、12 项指标、近 60 个交易日走势图、客观事实摘要、规则分析、利好/利空/待观察线索、官方渠道入口、全部相关资讯（可按公告 / 财报 / 官网 / 媒体 / 行业 / 政策 / 对手筛选）。
-3. **重要新闻与公告**：交易所公告、定期报告、官网新闻、主流财经媒体报道，按日期分组、可按股票筛选。
+3. **重要新闻与公告**：交易所公告、定期报告、官网新闻、主流财经媒体报道，按日期分组；可按“只看股票”筛选，也可用**两级来源筛选**（先选“监管·证券官方 / 证券权威媒体 / 快讯·综合财经 / 上市公司官网”，再选组内具体网站如“巨潮资讯网”）。每条都带原文链接和来源网站入口，方便溯源核实。
 4. **行业动态**：按行业分组展示行业动态、政策变化、竞争对手动态。
 5. **历史日报**：保留最近 180 天的每日报告（同一天以当天最后一次更新为准）。
 
@@ -32,7 +32,9 @@
 │       ├── quotes.py                # 腾讯行情/K线（备用东财、Yahoo）
 │       ├── filings.py               # 巨潮公告/财报（备用东财、港交所、SEC）
 │       ├── official.py              # 上市公司官网新闻适配器
-│       ├── news.py                  # 东方财富公开资讯搜索（媒体/行业/政策/对手）
+│       ├── source_catalog.py        # 来源目录：官方/权威媒体/快讯站点分组与站点归属
+│       ├── direct_sources.py        # 11 个权威站点直达抓取 + 中国政府网政策搜索
+│       ├── news.py                  # 东方财富搜索 + 直达信源融合、站点多样性挑选
 │       ├── analyze.py               # 去重、规则化利好利空判断、摘要聚合
 │       └── build.py                 # 更新编排、失败降级、历史归档、数据质检
 ├── site/                            # GitHub Pages 发布的静态网站目录
@@ -127,7 +129,7 @@ python -m unittest discover -s tests -v     # 跑回归测试
 | `announcement_count` | 16 | 每只股票取最近公告数 |
 | `financial_report_count` | 5 | 每只股票取最近定期报告数 |
 | `official_news_count` | 6 | 每只股票官网新闻上限 |
-| `max_media_items` / `max_industry_items` / `max_policy_items` / `max_competitor_items` | 10 / 5 / 4 / 4 | 各类资讯上限 |
+| `max_media_items` / `max_industry_items` / `max_policy_items` / `max_competitor_items` | 12 / 6 / 5 / 4 | 各类资讯上限（单站超过上限时会分散到其他来源） |
 | `request_timeout_seconds` | 18 | 单次 HTTP 超时 |
 | `request_pause_seconds` | 0.25 | 请求间隔，避免给公开接口造成压力 |
 
@@ -143,11 +145,15 @@ python -m unittest discover -s tests -v     # 跑回归测试
 | 港股公告 | 港交所披露易（HKEXnews） | — |
 | 美股公告 | SEC EDGAR | — |
 | 公司官网新闻 | 上市公司官网 | 每家一个适配器；解析失败时标注，不编造 |
-| 媒体报道、行业、政策、竞争对手 | 东方财富公开资讯搜索 | 返回标题、摘要、来源、发布时间和原文跳转链接 |
+| 监管与证券官方 | 证监会官网、上交所、深交所、北交所、中国投资者网 | 直达抓取首页最新要闻；巨潮资讯网公告仍为主力公告源 |
+| 政策文件 | 中国政府网政策搜索（`sousuo.www.gov.cn`） | 按各股政策关键词检索国务院/部门文件 |
+| 证券权威媒体 | 中证网、上海证券报·中国证券网、证券时报网、经济日报、央视财经 | 直达抓取首页/最新文章；部分媒体文章由东方财富搜索补充并按媒体名归属 |
+| 快讯与综合财经 | 财联社、每日经济新闻、第一财经、东方财富网 | 直达抓取快讯/最新页；未列入参考清单的转载媒体归入“其他财经媒体” |
+| 媒体报道、行业、竞争对手 | 东方财富公开资讯搜索 | 返回标题、摘要、来源、发布时间和原文跳转链接，作为直达信源的补充 |
 
 几条关键规则（都在代码里可查）：
 
-- **每条资讯必须带** `title`、`url`、`source`、`published_at`、`category`；`audit_snapshot()` 会质检，缺字段会被标出来。
+- **每条资讯必须带** `title`、`url`、`source`、`published_at`、`category`，并附带 `source_group` / `source_group_label` / `source_site` / `source_home` / `source_page_url` 用于来源筛选与溯源；`audit_snapshot()` 会质检，缺字段会被标出来。公告类条目同时保留 PDF 原文链接（`url`）和巨潮公告详情页（`source_page_url`）。
 - **只有标题直接出现该公司名**（或来自交易所公告/财报/公司官网）的资讯，才会被判定为这家公司的潜在利好/利空；行业、政策、媒体资讯如果只是泛泛提到行业，一律按“背景信息、中性”展示，并写明原因。
 - **基金/ETF/盘面资金/主力资金**等噪声资讯强制中性、降低权重。
 - **竞争对手动态**只作为行业参照，绝不直接判定为本公司利好/利空。
@@ -257,7 +263,8 @@ scripts/update.py
         ├── quotes.fetch_quotes / fetch_history        # 行情与 60 日 K 线
         ├── filings.fetch_filings                      # 公告与财报
         ├── official.fetch_official_news               # 官网新闻
-        ├── news.collect_stock_news                    # 媒体/行业/政策/竞争对手
+        ├── direct_sources.collect_direct_articles     # 11 个权威站点直达抓取
+        ├── news.collect_stock_news                    # 东方财富搜索 + 直达信源融合（含政府网政策搜索）
         └── analyze.analyze_stock / build_overview / build_industry_groups
   └── build.save_snapshot()
         ├── site/data/history/YYYY-MM-DD.json          # 当天报告（同日以最后一次为准）

@@ -5,6 +5,7 @@ import re
 from datetime import datetime
 from typing import Any
 
+from .source_catalog import classify_source, group_label
 from .utils import TZ, canonical_url, clean_text, fmt_datetime, now_iso, parse_time_bj, stable_id, truncate
 
 CATEGORY_LABELS = {
@@ -112,6 +113,18 @@ def make_item(
     }
     if extra:
         item.update(extra)
+    group_code, site, home = classify_source(source, url, category)
+    item["source_group"] = item.get("source_group") or group_code
+    item["source_group_label"] = item.get("source_group_label") or group_label(item["source_group"])
+    item["source_site"] = item.get("source_site") or site
+    item["source_home"] = item.get("source_home") or home
+    # The readable page for this item: CNINFO's HTML detail page when present,
+    # otherwise the article itself (media/company pages are already HTML).
+    item["source_page_url"] = (
+        item.get("source_page_url")
+        or item.get("official_detail_url")
+        or url
+    )
     return item
 
 

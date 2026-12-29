@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .analyze import analyze_stock, build_industry_groups, build_overview
+from .direct_sources import collect_direct_articles
 from .filings import fetch_filings
 from .models import CATEGORY_LABELS
 from .news import collect_stock_news
@@ -299,6 +300,22 @@ def collect_snapshot(
     fresh_official_items = 0
     fresh_news_items = 0
     total_quotes_present = 0
+    direct_hits_total = 0
+
+    # Direct authoritative sources: fetched once and matched to each stock.
+    logger("采集直达信源（证监会 / 交易所 / 中国投资者网 / 中国政府网 / 主流财经媒体）…")
+    try:
+        direct_result = collect_direct_articles(session, settings, now=now, logger=logger)
+    except Exception as exc:  # noqa: BLE001
+        direct_result = {"articles": [], "sources": [], "failed": [{"name": "直达信源", "error": str(exc)[:100]}], "fetched_at": None}
+    direct_pool = direct_result.get("articles") or []
+    direct_ok_count = len(direct_result.get("sources") or [])
+    direct_failed = direct_result.get("failed") or []
+    logger(f"直达信源完成：成功 {direct_ok_count} 个站点，共解析 {len(direct_pool)} 条")
+    if direct_failed:
+        failed_text = "；".join(f"{x.get('name')}: {x.get('error')}" for x in direct_failed[:4])
+        add_issue("资讯", "直达信源", f"{len(direct_failed)} 个站点本次未抓取成功：{failed_text}")
+    gov_cache: dict[str, list[dict[str, Any]]] = {}
 
     for stock in config["stocks"]:
         symbol = str(stock["symbol"])
@@ -417,7 +434,10 @@ def collect_snapshot(
 
         # --- Media / industry / policy / competitor news ---
         try:
-            news_res = collect_stock_news(session, stock, settings, now=now)
+            news_res = collect_stock_news(
+                session, stock, settings, now=now, direct_pool=direct_pool, gov_cache=gov_cache,
+            )
+            direct_hits_total += int(news_res.get("direct_hits") or 0)
         except Exception as exc:  # noqa: BLE001
             news_res = {
                 "media": [], "industry": [], "policy": [], "competitor": [],
@@ -545,6 +565,13 @@ def collect_snapshot(
             "ok": news_ok,
             "count": fresh_news_items,
             "last_success_at": news_last_success,
+        },
+        {
+            "id": "direct",
+            "name": "权威直达信源（证监会 / 交易所 / 投资者网 / 中国政府网 / 中证网 / 上证报 / 证券时报 / 财联社 / 一财 / 每经）",
+            "ok": direct_ok_count > 0,
+            "count": len(direct_pool),
+            "last_success_at": direct_result.get("fetched_at") if direct_ok_count > 0 else None,
         },
     ]
 

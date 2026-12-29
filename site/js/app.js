@@ -22,6 +22,8 @@
   const STANCE_CLASS = { 偏积极: 'positive', 偏谨慎: 'negative', 多空交织: 'watch', 中性: 'neutral' };
   const STOCK_CATEGORY_ORDER = ['announcement', 'financial_report', 'official_news', 'media', 'industry', 'policy', 'competitor'];
   const NEWS_CATEGORY_ORDER = ['announcement', 'financial_report', 'official_news', 'media', 'industry', 'policy', 'competitor'];
+  const SOURCE_GROUP_ORDER = ['official', 'professional', 'fast', 'company'];
+  const SOURCE_GROUP_LABELS = { official: '监管·证券官方', professional: '证券权威媒体', fast: '快讯·综合财经', company: '上市公司官网' };
   const FONT_KEY = 'zhiheng_font_size';
   const NEWS_PAGE_SIZE = 30;
 
@@ -34,6 +36,8 @@
     roleFilter: 'all',
     newsCategory: 'all',
     newsStock: 'all',
+    newsSourceGroup: 'all',
+    newsSourceSite: 'all',
     newsLimit: NEWS_PAGE_SIZE,
     industryGroup: null,
     historyDate: null,
@@ -351,7 +355,8 @@
         '<div class="bullet-rank">' + String(index + 1).padStart(2, '0') + '</div>' +
         '<div class="bullet-main">' +
         '<a class="bullet-title" href="' + url + '" target="_blank" rel="noopener noreferrer">' + esc(b.title || '未命名资讯') + '</a>' +
-        '<div class="bullet-meta">' + stockChip + catChip + '<span>来源：' + esc(b.source || '未标注') + '</span><span>' + esc(fmtPublished(b)) + '</span></div>' +
+        '<div class="bullet-meta">' + stockChip + catChip + '<span>来源：' + esc(b.source || '未标注') + '</span><span>' + esc(fmtPublished(b)) + '</span>' +
+        '<a href="' + url + '" target="_blank" rel="noopener noreferrer">查看页面 ↗</a></div>' +
         '</div>' +
         '<div class="bullet-side">' + chipBias(b.bias, b.bias_label) + '</div>' +
         '</div>';
@@ -497,7 +502,7 @@
       : '';
     return '<section class="section"><div class="card data-notes">' +
       '<div class="section-kicker">Data & Sources</div><h3>数据从哪里来、怎么看</h3>' +
-      '<p class="small muted" style="margin:0;line-height:1.75">行情来自腾讯行情（备用东方财富、Yahoo Finance）；公告与财报来自巨潮资讯网（港交所披露易、SEC EDGAR 作为境外市场通道）；公司新闻来自上市公司官网；媒体报道、行业与政策动态来自东方财富公开资讯搜索。所有资讯均保留原文链接、来源与发布时间。</p>' +
+      '<p class="small muted" style="margin:0;line-height:1.75">行情来自腾讯行情（备用东方财富、Yahoo Finance）；公告与财报来自巨潮资讯网（港交所披露易、SEC EDGAR 作为境外市场通道）；公司新闻来自上市公司官网；媒体报道、行业与政策动态来自东方财富公开资讯搜索，并直达证监会官网、上交所、深交所、北交所、中国投资者网、中国政府网、中证网、上海证券报·中国证券网、证券时报网、财联社、第一财经、每日经济新闻等公开页面。所有资讯均保留发布时间、来源、原文链接与来源网站链接，便于溯源验证。</p>' +
       '<div class="source-grid">' + sourceRows + '</div>' + issuesHtml +
       '<p class="disclaimer-text">' + esc(data.disclaimer || '本网站仅整理公开信息，不构成投资建议。') + '</p>' +
       '<p class="disclaimer-text" style="border-top:0;padding-top:4px;margin-top:4px">更新机制：每天北京时间 08:00、18:00 自动采集；如果某个数据源失败，页面保留最近一次成功数据并标注“沿用上次成功数据”，不会用虚构数据替代。规则分析只基于标题与摘要关键词，不能替代阅读公告原文和专业判断。</p>' +
@@ -709,25 +714,50 @@
   /* ------------------------------------------------------------------
      News item & News tab
      ------------------------------------------------------------------ */
+  function formatSourceName(item) {
+    const source = item.source || '未标注';
+    const site = item.source_site;
+    if (!site || site === '其他财经媒体' || site === source || source.indexOf(site) >= 0 || site.indexOf(source) >= 0) return source;
+    return source + '（' + site + '）';
+  }
+
   function renderNewsItem(item, opts) {
     const options = opts || {};
-    const url = safeUrl(item.url || item.pdf_url);
-    const stockChip = options.showStock && item.stock_name ? '<span class="chip chip-stock">' + esc(item.stock_name) + '</span>' : '';
+    const originalUrl = safeUrl(item.url || item.pdf_url);
+    const pageUrl = safeUrl(item.source_page_url || item.url || item.pdf_url);
+    const sourceHome = safeUrl(item.source_home || '');
+    const pagesDiffer = pageUrl !== originalUrl && pageUrl !== '#';
+    const isPdf = /\.pdf(?:$|[?#])/i.test(String(item.url || item.pdf_url || '')) || (item.pdf_url && item.pdf_url === item.url);
+    const stockNames = options.showStock ? (item._allStocks && item._allStocks.length ? item._allStocks : (item.stock_name ? [item.stock_name] : [])) : [];
+    const stockChip = stockNames.map(function (n) { return '<span class="chip chip-stock">' + esc(n) + '</span>'; }).join('');
     const catChip = '<span class="chip chip-cat">' + esc(item.category_label || CATEGORY_LABELS[item.category] || '资讯') + '</span>';
     const bias = item.bias ? chipBias(item.bias, item.bias_label) : '';
     const gov = item.source_type === 'government' ? '<span class="chip chip-gov">政府/监管来源</span>' : '';
     const competitor = item.competitor ? '<span class="chip chip-soft">对手：' + esc(item.competitor) + '</span>' : '';
     const stale = item.is_stale ? '<span class="stale-mark">沿用上次成功数据</span>' : '';
     const pdf = item.pdf_url && item.pdf_url !== item.url
-      ? '<a class="pdf-link" href="' + safeUrl(item.pdf_url) + '" target="_blank" rel="noopener noreferrer">查看 PDF 公告</a>'
+      ? '<a class="pdf-link" href="' + safeUrl(item.pdf_url) + '" target="_blank" rel="noopener noreferrer">PDF 公告 ↗</a>'
       : '';
     const snippet = item.snippet ? '<p class="news-snippet">' + esc(truncateText(item.snippet, 180)) + '</p>' : '';
+    const sourceLabel = formatSourceName(item);
+    const links = [];
+    const originalLabel = isPdf ? '公告 PDF ↗' : '查看原文 ↗';
+    links.push('<a href="' + originalUrl + '" target="_blank" rel="noopener noreferrer">' + originalLabel + '</a>');
+    if (pagesDiffer) {
+      links.push('<a href="' + pageUrl + '" target="_blank" rel="noopener noreferrer">' + (isPdf ? '公告页面 ↗' : '查看页面 ↗') + '</a>');
+    }
+    if (item.source_site !== '其他财经媒体' && sourceHome !== '#' && sourceHome !== pageUrl && sourceHome !== originalUrl) {
+      links.push('<a href="' + sourceHome + '" target="_blank" rel="noopener noreferrer">来源网站 ↗</a>');
+    }
     return '<article class="news-item">' +
       '<div class="news-top">' + stockChip + catChip + bias + gov + competitor + stale + '</div>' +
-      '<a class="news-title" href="' + url + '" target="_blank" rel="noopener noreferrer">' + esc(item.title || '未命名资讯') + '</a>' +
+      '<a class="news-title" href="' + pageUrl + '" target="_blank" rel="noopener noreferrer">' + esc(item.title || '未命名资讯') + '</a>' +
       snippet +
-      '<div class="news-meta"><span>来源：' + esc(item.source || '未标注') + '</span><span>' + esc(fmtPublished(item)) + '</span>' +
-      '<a href="' + url + '" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>' + pdf + '</div>' +
+      '<div class="news-meta">' +
+      '<span class="news-source">来源：' + esc(sourceLabel) + '</span>' +
+      '<span>' + esc(fmtPublished(item)) + '</span>' +
+      links.join('') + pdf +
+      '</div>' +
       '</article>';
   }
 
@@ -746,29 +776,105 @@
     return all;
   }
 
+  function dedupeNewsItems(items) {
+    // When viewing "all stocks", the same policy/industry story can be tagged to
+    // several holdings. Show it once, but keep every related stock name visible.
+    const seen = {};
+    const result = [];
+    items.forEach(function (item) {
+      const key = item.canonical_url || item.url || item.title;
+      const existing = seen[key];
+      if (existing) {
+        if (item.stock_name) {
+          if (!existing._allStocks) existing._allStocks = existing.stock_name ? [existing.stock_name] : [];
+          if (existing._allStocks.indexOf(item.stock_name) === -1) existing._allStocks.push(item.stock_name);
+        }
+        return;
+      }
+      const copy = Object.assign({}, item);
+      copy._allStocks = copy.stock_name ? [copy.stock_name] : [];
+      seen[key] = copy;
+      result.push(copy);
+    });
+    return result;
+  }
+
   function renderNews() {
-    // Chronological list of all deduplicated items; the Industry tab offers a grouped view.
-    const all = collectAllItems().filter(function (i) { return NEWS_CATEGORY_ORDER.includes(i.category); });
-    const stocks = (state.data && state.data.stocks) || [];
-    const categoryFiltered = all.filter(function (i) {
+    const allScoped = collectAllItems().filter(function (i) {
+      if (!NEWS_CATEGORY_ORDER.includes(i.category)) return false;
       if (state.newsCategory !== 'all' && i.category !== state.newsCategory) return false;
       if (state.newsStock !== 'all' && String(i.stock_symbol) !== String(state.newsStock)) return false;
       return true;
     });
+    const all = dedupeNewsItems(allScoped);
+    const stocks = (state.data && state.data.stocks) || [];
+
+    // First-level source filter: 监管·证券官方 / 证券权威媒体 / 快讯·综合财经 / 上市公司官网.
+    const groupCounts = {};
+    all.forEach(function (i) {
+      const g = i.source_group || 'fast';
+      groupCounts[g] = (groupCounts[g] || 0) + 1;
+    });
+    let activeGroup = state.newsSourceGroup && state.newsSourceGroup !== 'all' ? state.newsSourceGroup : 'all';
+    if (activeGroup !== 'all' && !groupCounts[activeGroup]) activeGroup = 'all';
+    state.newsSourceGroup = activeGroup;
+    const groupFiltered = activeGroup === 'all' ? all : all.filter(function (i) { return (i.source_group || 'fast') === activeGroup; });
+
+    // Second-level source filter: concrete websites inside the selected group.
+    const siteCounts = {};
+    groupFiltered.forEach(function (i) {
+      const site = i.source_site || i.source || '其他财经媒体';
+      siteCounts[site] = (siteCounts[site] || 0) + 1;
+    });
+    let activeSite = state.newsSourceSite && state.newsSourceSite !== 'all' ? state.newsSourceSite : 'all';
+    if (activeGroup === 'all' || (activeSite !== 'all' && !siteCounts[activeSite])) activeSite = 'all';
+    state.newsSourceSite = activeSite;
+    const categoryFiltered = activeSite === 'all' ? groupFiltered : groupFiltered.filter(function (i) {
+      return (i.source_site || i.source || '其他财经媒体') === activeSite;
+    });
+
     const shown = categoryFiltered.slice(0, state.newsLimit);
     const counts = {};
-    NEWS_CATEGORY_ORDER.forEach(function (cat) { counts[cat] = all.filter(function (i) { return i.category === cat; }).length; });
+    NEWS_CATEGORY_ORDER.forEach(function (cat) { counts[cat] = allScoped.filter(function (i) { return i.category === cat; }).length; });
     const catChips = ['all'].concat(NEWS_CATEGORY_ORDER).map(function (cat) {
-      const label = cat === 'all' ? '全部（' + all.length + '）' : (CATEGORY_LABELS[cat] || cat) + '（' + (counts[cat] || 0) + '）';
+      const label = cat === 'all' ? '全部（' + allScoped.length + '）' : (CATEGORY_LABELS[cat] || cat) + '（' + (counts[cat] || 0) + '）';
       return '<button type="button" class="filter-chip ' + (state.newsCategory === cat ? 'is-active' : '') + '" data-action="news-cat" data-value="' + cat + '">' + esc(label) + '</button>';
     }).join('');
     const stockOptions = '<option value="all">全部自选股</option>' + stocks.map(function (s) {
       return '<option value="' + esc(s.symbol) + '"' + (String(state.newsStock) === String(s.symbol) ? ' selected' : '') + '>' + esc(s.name) + '（' + esc(s.symbol) + '）</option>';
     }).join('');
 
+    const groupLabelMap = {};
+    all.forEach(function (i) { if (i.source_group) groupLabelMap[i.source_group] = i.source_group_label || SOURCE_GROUP_LABELS[i.source_group] || i.source_group; });
+    const groupChips = ['<button type="button" class="filter-chip source-group-chip ' + (activeGroup === 'all' ? 'is-active' : '') + '" data-action="news-source-group" data-value="all">全部来源（' + all.length + '）</button>'];
+    SOURCE_GROUP_ORDER.forEach(function (g) {
+      if (!groupCounts[g]) return;
+      groupChips.push('<button type="button" class="filter-chip source-group-chip ' + (activeGroup === g ? 'is-active' : '') + '" data-action="news-source-group" data-value="' + esc(g) + '">' +
+        esc(groupLabelMap[g] || SOURCE_GROUP_LABELS[g] || g) + '（' + groupCounts[g] + '）</button>');
+    });
+    let siteRow = '';
+    if (activeGroup === 'all') {
+      siteRow = '<div class="source-filter-row is-sub is-hint">' +
+        '<div class="source-filter-label"><b>二级筛选</b><span>具体网站</span></div>' +
+        '<p class="source-filter-hint">先点上面的一级来源，再选具体网站，例如“监管·证券官方”→“巨潮资讯网”。</p>' +
+        '</div>';
+    } else {
+      const siteChips = ['<button type="button" class="filter-chip source-site-chip ' + (activeSite === 'all' ? 'is-active' : '') + '" data-action="news-source-site" data-value="all">全部网站（' + groupFiltered.length + '）</button>'];
+      Object.keys(siteCounts).sort(function (a, b) { return (siteCounts[b] - siteCounts[a]) || a.localeCompare(b, 'zh'); }).forEach(function (site) {
+        siteChips.push('<button type="button" class="filter-chip source-site-chip ' + (activeSite === site ? 'is-active' : '') + '" data-action="news-source-site" data-value="' + esc(site) + '">' + esc(site) + '（' + siteCounts[site] + '）</button>');
+      });
+      siteRow = '<div class="source-filter-row is-sub">' +
+        '<div class="source-filter-label"><b>二级筛选</b><span>具体网站</span></div>' +
+        '<div class="chips-row source-chips">' + siteChips.join('') + '</div>' +
+        '</div>';
+    }
+    const activeFilterText = activeGroup === 'all'
+      ? ''
+      : ' 当前来源：' + (groupLabelMap[activeGroup] || SOURCE_GROUP_LABELS[activeGroup] || activeGroup) + (activeSite !== 'all' ? ' / ' + activeSite : ' / 全部网站') + '。';
+
     let listHtml = '';
     if (!categoryFiltered.length) {
-      listHtml = '<div class="card empty" style="margin-top:16px"><strong>当前筛选下暂无资讯</strong>可以切换分类、切换股票，或查看历史日报。</div>';
+      listHtml = '<div class="card empty" style="margin-top:16px"><strong>当前筛选下暂无资讯</strong>可以切换分类、股票，或换一个来源级别 / 具体网站看看。</div>';
     } else {
       const groups = [];
       const seenDates = {};
@@ -792,12 +898,19 @@
 
     return '<div class="tab-panel"><div class="wrap">' +
       statusBanner(state.data) +
-      '<div class="tab-head"><h1>全部整理资讯</h1><p>按发布时间由新到旧汇总自选股的交易所公告、定期报告、公司官网新闻、主流财经媒体报道，以及行业、政策与竞争对手动态；可用上方分类和股票筛选缩小范围，每条均可点开原文。</p></div>' +
+      '<div class="tab-head"><h1>全部整理资讯</h1><p>按发布时间由新到旧汇总自选股的交易所公告、定期报告、公司官网新闻、监管与权威财经媒体报道，以及行业、政策与竞争对手动态。可先按“股票”和“来源级别”筛选，再点具体网站（如巨潮资讯网）做二级筛选；每条都附原文和来源网站链接，方便溯源核对。</p></div>' +
       '<div class="filter-bar">' +
       '<div class="chips-row" style="margin:0">' + catChips + '</div>' +
       '<label class="select-control" for="news-stock-select"><span>只看股票</span><select id="news-stock-select">' + stockOptions + '</select></label>' +
       '</div>' +
-      '<p class="small muted" style="margin:10px 0 0">当前筛选共 ' + categoryFiltered.length + ' 条，已展示 ' + shown.length + ' 条。红色为潜在利好、绿色为潜在利空（分析判断），灰色为中性事实。</p>' +
+      '<div class="card source-filter" role="group" aria-label="按来源级别与具体网站筛选">' +
+      '<div class="source-filter-row">' +
+      '<div class="source-filter-label"><b>一级筛选</b><span>来源级别</span></div>' +
+      '<div class="chips-row source-chips">' + groupChips.join('') + '</div>' +
+      '</div>' +
+      siteRow +
+      '</div>' +
+      '<p class="small muted" style="margin:10px 0 0">当前筛选共 ' + categoryFiltered.length + ' 条，已展示 ' + shown.length + ' 条。' + esc(activeFilterText) + ' 红色为潜在利好、绿色为潜在利空（分析判断），灰色为中性事实。</p>' +
       listHtml +
       '</div></div>';
   }
@@ -806,7 +919,9 @@
      Industry tab
      ------------------------------------------------------------------ */
   function miniNewsItem(item, showStock) {
-    const url = safeUrl(item.url || item.pdf_url);
+    const originalUrl = safeUrl(item.url || item.pdf_url);
+    const url = safeUrl(item.source_page_url || item.url || item.pdf_url);
+    const sourceHome = safeUrl(item.source_home || '');
     const stockChip = showStock && item.stock_name ? '<span class="chip chip-stock">' + esc(item.stock_name) + '</span>' : '';
     const gov = item.source_type === 'government' ? '<span class="chip chip-gov">政府/监管</span>' : '';
     const competitor = item.competitor ? '<span class="chip chip-soft">' + esc(item.competitor) + '</span>' : '';
@@ -816,7 +931,9 @@
       '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + esc(item.title || '未命名资讯') + '</a>' +
       '<div class="mini-meta">' + stockChip + competitor + bias + gov + stale + '</div>' +
       (item.snippet ? '<p class="mini-snippet">' + esc(truncateText(item.snippet, 100)) + '</p>' : '') +
-      '<div class="mini-meta"><span>' + esc(item.source || '来源未标注') + ' · ' + esc(fmtPublished(item)) + '</span><a href="' + url + '" target="_blank" rel="noopener noreferrer">原文 ↗</a></div>' +
+      '<div class="mini-meta"><span>' + esc(formatSourceName(item)) + ' · ' + esc(fmtPublished(item)) + '</span>' +
+      (originalUrl !== url ? '<a href="' + originalUrl + '" target="_blank" rel="noopener noreferrer">原文 ↗</a><a href="' + url + '" target="_blank" rel="noopener noreferrer">页面 ↗</a>' : '<a href="' + originalUrl + '" target="_blank" rel="noopener noreferrer">原文 ↗</a>') +
+      (item.source_site !== '其他财经媒体' && sourceHome !== '#' && sourceHome !== url && sourceHome !== originalUrl ? '<a href="' + sourceHome + '" target="_blank" rel="noopener noreferrer">来源网站 ↗</a>' : '') + '</div>' +
       '</div>';
   }
 
@@ -1070,6 +1187,8 @@
     } else if (action === 'open-news-all') {
       state.newsCategory = 'all';
       state.newsStock = 'all';
+      state.newsSourceGroup = 'all';
+      state.newsSourceSite = 'all';
       state.newsLimit = NEWS_PAGE_SIZE;
       switchTab('news');
     } else if (action === 'scroll-to') {
@@ -1126,6 +1245,15 @@
       render();
     } else if (action === 'news-cat') {
       state.newsCategory = target.dataset.value || 'all';
+      state.newsLimit = NEWS_PAGE_SIZE;
+      render();
+    } else if (action === 'news-source-group') {
+      state.newsSourceGroup = target.dataset.value || 'all';
+      state.newsSourceSite = 'all';
+      state.newsLimit = NEWS_PAGE_SIZE;
+      render();
+    } else if (action === 'news-source-site') {
+      state.newsSourceSite = target.dataset.value || 'all';
       state.newsLimit = NEWS_PAGE_SIZE;
       render();
     } else if (action === 'news-more') {

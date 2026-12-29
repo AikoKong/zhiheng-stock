@@ -6,7 +6,9 @@ import re
 from typing import Any
 from urllib.parse import urlsplit, quote as urlquote
 
+from .direct_sources import fetch_gov_policy
 from .models import CATEGORY_ORDER, make_item
+from .source_catalog import classify_source
 from .utils import (
     canonical_url, clean_text, is_within_days, normalize_title, now_bj,
     parse_time_bj, sleep_brief, title_similarity, truncate,
@@ -129,13 +131,7 @@ def _item_from_raw(
 
 def _dedupe_scored(candidates: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
     """Deduplicate by URL and title similarity, preferring higher-priority categories."""
-    ordered = sorted(
-        candidates,
-        key=lambda x: (
-            CATEGORY_ORDER.get(x.get("category", ""), 99),
-            -int(x.get("published_ts") or 0),
-        ),
-    )
+    ordered = _prefer_direct(candidates)
     kept: list[dict[str, Any]] = []
     for item in ordered:
         duplicate = False
@@ -152,8 +148,54 @@ def _dedupe_scored(candidates: list[dict[str, Any]], limit: int) -> list[dict[st
     return kept[:limit]
 
 
-def collect_stock_news(session, stock: dict[str, Any], settings: dict[str, Any], now=None) -> dict[str, Any]:
-    """Collect and classify stock-specific, industry, policy and competitor news."""
+def _prefer_direct(candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Sort higher-priority categories first, then newest; direct-source URLs beat reposts on ties."""
+    return sorted(
+        candidates,
+        key=lambda x: (
+            CATEGORY_ORDER.get(x.get("category", ""), 99),
+            0 if x.get("provider") in ("direct_site", "gov_policy_search") else 1,
+            -int(x.get("published_ts") or 0),
+        ),
+    )
+
+
+def _pick_diverse(candidates: list[dict[str, Any]], limit: int, per_source: int = 3) -> list[dict[str, Any]]:
+    """De-duplicate, then cap each website's share so one outlet cannot crowd out the rest."""
+    ordered = _dedupe_scored(candidates, 1000)
+    picked: list[dict[str, Any]] = []
+    counts: dict[str, int] = {}
+    for item in ordered:
+        site = item.get("source_site") or item.get("source") or "其他"
+        if counts.get(site, 0) >= per_source:
+            continue
+        picked.append(item)
+        counts[site] = counts.get(site, 0) + 1
+        if len(picked) >= limit:
+            break
+    if len(picked) < limit:
+        ids = {x.get("id") for x in picked}
+        for item in ordered:
+            if item.get("id") in ids:
+                continue
+            picked.append(item)
+            if len(picked) >= limit:
+                break
+    picked.sort(key=lambda x: int(x.get("published_ts") or 0), reverse=True)
+    return picked
+
+
+def collect_stock_news(
+    session, stock: dict[str, Any], settings: dict[str, Any], now=None,
+    direct_pool: list[dict[str, Any]] | None = None,
+    gov_cache: dict[str, list[dict[str, Any]]] | None = None,
+) -> dict[str, Any]:
+    """Collect and classify stock-specific, industry, policy and competitor news.
+
+    Sources: Eastmoney public search + directly fetched regulators, exchanges,
+    investor portal, government policy search and financial media listing pages.
+    ``direct_pool`` and ``gov_cache`` are shared across stocks by build.py.
+    """
     now = now or now_bj()
     timeout = float(settings.get("request_timeout_seconds", 18))
     pause = float(settings.get("request_pause_seconds", 0.25))
@@ -181,8 +223,53 @@ def collect_stock_news(session, stock: dict[str, Any], settings: dict[str, Any],
         finally:
             sleep_brief(pause)
 
-    # 1) Stock-specific media coverage.
+    # 0) Direct-source pool fetched once by build.py (regulators, exchanges, media).
     media_candidates: list[dict[str, Any]] = []
+    industry_candidates: list[dict[str, Any]] = []
+    policy_candidates: list[dict[str, Any]] = []
+    direct_hits = 0
+    for raw in direct_pool or []:
+        dt = parse_time_bj(raw.get("published_at"))
+        if not is_within_days(dt, max_age, now):
+            continue
+        title = raw.get("title") or ""
+        snippet = raw.get("snippet") or ""
+        text = f"{title} {snippet}"
+        group, _, _ = classify_source(raw.get("source", ""), raw.get("url", ""))
+        mentions_company = bool((name and name in title) or (symbol and symbol in title))
+        keyword_hit = _contains_any(text, keywords)
+        if mentions_company:
+            category = "media"
+        elif keyword_hit and (group == "official" or POLICY_SIGNAL_RE.search(text)):
+            category = "policy"
+        elif keyword_hit:
+            category = "industry"
+        else:
+            continue
+        item = make_item(
+            stock=stock,
+            category=category,
+            title=title,
+            url=raw["url"],
+            source=raw.get("source") or "来源未标注",
+            source_type=raw.get("source_type") or "media",
+            provider=raw.get("provider") or "direct_site",
+            published_at=dt,
+            precision=raw.get("precision") or "minute",
+            snippet=snippet,
+            extra={"search_query": "直达信源"},
+        )
+        if not item:
+            continue
+        direct_hits += 1
+        if category == "media":
+            media_candidates.append(item)
+        elif category == "policy":
+            policy_candidates.append(item)
+        else:
+            industry_candidates.append(item)
+
+    # 1) Stock-specific media coverage (Eastmoney index).
     for query in stock.get("media_queries") or [name]:
         for raw in run_query(query, "time", 10):
             text = f"{raw['title']} {raw['snippet']}"
@@ -193,7 +280,6 @@ def collect_stock_news(session, stock: dict[str, Any], settings: dict[str, Any],
                 media_candidates.append(item)
 
     # 2) Industry news (relevant to the company's industry keywords).
-    industry_candidates: list[dict[str, Any]] = []
     for query in stock.get("industry_queries") or []:
         for raw in run_query(query, "default", 8):
             text = f"{raw['title']} {raw['snippet']}"
@@ -206,8 +292,7 @@ def collect_stock_news(session, stock: dict[str, Any], settings: dict[str, Any],
             if item and is_within_days(parse_time_bj(item["published_at"]), max_age, now):
                 industry_candidates.append(item)
 
-    # 3) Policy / regulatory news: must carry both an industry keyword and a policy signal.
-    policy_candidates: list[dict[str, Any]] = []
+    # 3) Policy / regulatory news: Eastmoney + central-government policy search.
     for query in stock.get("policy_queries") or []:
         for raw in run_query(query, "default", 8):
             text = f"{raw['title']} {raw['snippet']}"
@@ -221,6 +306,40 @@ def collect_stock_news(session, stock: dict[str, Any], settings: dict[str, Any],
             if item and is_within_days(parse_time_bj(item["published_at"]), max_age, now):
                 policy_candidates.append(item)
 
+    # 3b) gov.cn policy library (shared cache across stocks with the same query).
+    if gov_cache is None:
+        gov_cache = {}
+    policy_queries = [str(q) for q in (stock.get("policy_queries") or []) if str(q).strip()][:2]
+    for query in policy_queries:
+        if query not in gov_cache:
+            query_count += 1
+            try:
+                gov_cache[query] = fetch_gov_policy(session, query, timeout, now)
+                raw_fetched += len(gov_cache[query])
+                sleep_brief(pause)
+            except Exception as exc:  # noqa: BLE001
+                gov_cache[query] = []
+                errors.append(f"中国政府网“{query}”: {type(exc).__name__}: {str(exc)[:60]}")
+        for raw in gov_cache[query]:
+            dt = parse_time_bj(raw.get("published_at"))
+            if not is_within_days(dt, max_age, now):
+                continue
+            item = make_item(
+                stock=stock,
+                category="policy",
+                title=raw["title"],
+                url=raw["url"],
+                source=raw.get("source") or "中国政府网",
+                source_type=raw.get("source_type") or "government",
+                provider=raw.get("provider") or "gov_policy_search",
+                published_at=dt,
+                precision=raw.get("precision") or "day",
+                snippet=raw.get("snippet") or "",
+                extra={"search_query": query},
+            )
+            if item:
+                policy_candidates.append(item)
+
     # 4) Competitor news, bounded per competitor.
     comp_max_age = max(max_age, 30)
     competitor_candidates: list[dict[str, Any]] = []
@@ -228,8 +347,6 @@ def collect_stock_news(session, stock: dict[str, Any], settings: dict[str, Any],
         comp_name = clean_text(comp.get("name") or "")
         if not comp_name:
             continue
-        # Search the competitor's exact name with relevance sort. Multi-keyword
-        # or time-sorted queries drift to unrelated latest articles.
         query = comp_name
         comp_hits: list[dict[str, Any]] = []
         for raw in run_query(query, "default", 8):
@@ -240,19 +357,19 @@ def collect_stock_news(session, stock: dict[str, Any], settings: dict[str, Any],
                 comp_hits.append(item)
         competitor_candidates.extend(_dedupe_scored(comp_hits, 2))
 
-    media = _dedupe_scored(media_candidates, int(settings.get("max_media_items", 10)))
-    policy = _dedupe_scored(policy_candidates, int(settings.get("max_policy_items", 4)))
+    media = _pick_diverse(media_candidates, int(settings.get("max_media_items", 12)), per_source=3)
+    policy = _pick_diverse(policy_candidates, int(settings.get("max_policy_items", 5)), per_source=2)
     # Avoid repeating a policy item as generic industry news.
     policy_urls = {item.get("canonical_url") for item in policy}
     policy_titles = [item.get("title", "") for item in policy]
     filtered_industry = []
-    for item in _dedupe_scored(industry_candidates, 20):
+    for item in _pick_diverse(industry_candidates, 20, per_source=2):
         if item.get("canonical_url") in policy_urls:
             continue
         if any(title_similarity(item.get("title", ""), t) >= 0.76 for t in policy_titles):
             continue
         filtered_industry.append(item)
-    industry = filtered_industry[: int(settings.get("max_industry_items", 5))]
+    industry = filtered_industry[: int(settings.get("max_industry_items", 6))]
     competitor = _dedupe_scored(competitor_candidates, int(settings.get("max_competitor_items", 4)))
 
     # Global de-dupe across categories in priority order (filings/official handled separately).
@@ -271,5 +388,6 @@ def collect_stock_news(session, stock: dict[str, Any], settings: dict[str, Any],
         "errors": errors,
         "query_count": query_count,
         "raw_fetched": raw_fetched,
-        "had_success": query_count > len(errors),
+        "direct_hits": direct_hits,
+        "had_success": query_count > len([e for e in errors if not e.startswith("中国政府网")]) or bool(direct_pool),
     }

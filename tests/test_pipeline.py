@@ -18,6 +18,8 @@ if str(ROOT / "scripts") not in sys.path:
 
 from stockbot.analyze import enrich_item  # noqa: E402
 from stockbot.build import audit_snapshot, load_config  # noqa: E402
+from stockbot.models import make_item  # noqa: E402
+from stockbot.source_catalog import SOURCE_GROUPS, classify_source  # noqa: E402
 
 
 def _item(**overrides):
@@ -71,6 +73,53 @@ class ConfigTests(unittest.TestCase):
             path.write_text(json.dumps(broken, ensure_ascii=False), encoding="utf-8")
             with self.assertRaises(ValueError):
                 load_config(path)
+
+
+class SourceTaxonomyTests(unittest.TestCase):
+    def test_reference_sites_map_to_expected_groups(self):
+        cases = [
+            ("证监会官网", "https://www.csrc.gov.cn/csrc/c100028/c1/content.shtml", "official", "证监会官网"),
+            ("上交所", "https://www.sse.com.cn/aboutus/mediacenter/hotandd/c/c_1.shtml", "official", "上交所"),
+            ("深交所", "https://www.szse.cn/aboutus/trends/news/t1.html", "official", "深交所"),
+            ("北交所", "https://www.bse.cn/important_news/1.html", "official", "北交所"),
+            ("巨潮资讯网", "https://static.cninfo.com.cn/finalpage/2026-12-29/1.PDF", "official", "巨潮资讯网"),
+            ("中国投资者网", "https://www.investor.org.cn/zczx/qwzx/zjhfb/1.shtml", "official", "中国投资者网"),
+            ("中国政府网", "https://www.gov.cn/zhengce/1.html", "official", "中国政府网·部委"),
+            ("中证网", "https://www.cs.com.cn/qs/2026/12/29/detail_1.html", "professional", "中证网"),
+            ("上海证券报·中国证券网", "https://www.cnstock.com/commonDetail/1", "professional", "上海证券报·中国证券网"),
+            ("证券时报网", "https://www.stcn.com/article/detail/1.html", "professional", "证券时报网"),
+            ("财联社", "https://www.cls.cn/detail/1", "fast", "财联社"),
+            ("第一财经", "https://www.yicai.com/news/1.html", "fast", "第一财经"),
+            ("每日经济新闻", "https://www.nbd.com.cn/articles/2026-12-29/1.html", "fast", "每日经济新闻"),
+        ]
+        for source, url, group, site in cases:
+            got_group, got_site, home = classify_source(source, url)
+            self.assertEqual((got_group, got_site), (group, site), source)
+            self.assertTrue(home.startswith(("http://", "https://")), source)
+
+    def test_eastmoney_reprint_uses_named_outlet_not_host(self):
+        group, site, _ = classify_source("证券时报网", "https://finance.eastmoney.com/a/202612291234.html")
+        self.assertEqual((group, site), ("professional", "证券时报网"))
+        group, site, _ = classify_source("21世纪经济报道", "https://finance.eastmoney.com/a/202612291234.html")
+        self.assertEqual((group, site), ("fast", "其他财经媒体"))
+
+    def test_company_official_news_has_its_own_group(self):
+        group, site, home = classify_source("大华股份官网", "https://www.dahuatech.com/news/1.html", "official_news")
+        self.assertEqual((group, site), ("company", "公司官网"))
+        self.assertTrue(home.startswith("https://www.dahuatech.com"))
+
+    def test_make_item_adds_source_fields_and_keeps_detail_page(self):
+        stock = {"symbol": "300953", "name": "震裕科技"}
+        item = make_item(
+            stock=stock, category="announcement", title="测试公告", url="https://static.cninfo.com.cn/finalpage/2026-12-29/1.PDF",
+            source="巨潮资讯网", published_at="2026-12-29 10:00",
+            extra={"official_detail_url": "https://www.cninfo.com.cn/new/disclosure/detail?announcementId=1"},
+        )
+        self.assertEqual(item["source_group"], "official")
+        self.assertEqual(item["source_site"], "巨潮资讯网")
+        self.assertEqual(item["source_group_label"], SOURCE_GROUPS["official"]["label"])
+        self.assertEqual(item["source_page_url"], "https://www.cninfo.com.cn/new/disclosure/detail?announcementId=1")
+        self.assertTrue(item["source_home"].startswith("http://www.cninfo.com.cn"))
 
 
 class RuleAnalysisTests(unittest.TestCase):
@@ -189,6 +238,25 @@ class PublishedSnapshotTests(unittest.TestCase):
                     item["url"].startswith("http://") or item["url"].startswith("https://"),
                     f"原文链接格式异常: {item['url']}",
                 )
+                for field in ("source_group", "source_group_label", "source_site", "source_page_url"):
+                    self.assertTrue(item.get(field), f"{stock['name']} 条目缺少 {field}")
+                self.assertIn(item["source_group"], SOURCE_GROUPS)
+                self.assertTrue(
+                    item["source_page_url"].startswith("http://") or item["source_page_url"].startswith("https://"),
+                    f"来源页面链接格式异常: {item['source_page_url']}",
+                )
+
+    def test_snapshot_has_multiple_source_groups_and_sites(self):
+        groups = set()
+        sites = set()
+        for stock in self.latest["stocks"]:
+            for item in stock["items"]:
+                groups.add(item["source_group"])
+                sites.add(item["source_site"])
+        self.assertGreaterEqual(len(groups), 3, f"来源分组过少: {groups}")
+        self.assertGreaterEqual(len(sites), 6, f"具体来源过少: {sites}")
+        self.assertIn("official", groups)
+        self.assertIn("professional", groups)
 
     def test_bias_labels_match_bias(self):
         mapping = {

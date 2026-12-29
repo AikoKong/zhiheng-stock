@@ -16,9 +16,9 @@
     "announcement_count": 16,
     "financial_report_count": 5,
     "official_news_count": 6,
-    "max_media_items": 10,
-    "max_industry_items": 5,
-    "max_policy_items": 4,
+    "max_media_items": 12,
+    "max_industry_items": 6,
+    "max_policy_items": 5,
     "max_competitor_items": 4,
     "request_timeout_seconds": 18,
     "request_pause_seconds": 0.25
