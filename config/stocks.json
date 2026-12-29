@@ -17,6 +17,7 @@
     "financial_report_count": 5,
     "official_news_count": 6,
     "max_media_items": 12,
+    "max_negative_media_items": 4,
     "max_industry_items": 6,
     "max_policy_items": 5,
     "max_competitor_items": 4,

@@ -13,7 +13,7 @@ from .utils import (
 # Rule-based keyword lexicon. These rules only surface possible catalysts or
 # risks; every judgement is labelled as analysis and tied to its source item.
 POSITIVE_RULES: list[tuple[str, int, str]] = [
-    (r"增持|回购|回购注销|注销回购", 3, "股东增持/公司回购"),
+    (r"增持|回购|购回|回购注销|注销回购", 3, "股东增持/公司回购"),
     (r"权益分派|利润分配|分红|派息", 2, "分红回报"),
     (r"业绩预增|预增|扭亏|业绩快报.{0,12}增长|同比增长|环比增长|净利.{0,8}增长|营收.{0,8}增长|利润.{0,8}增长|超预期", 2, "业绩增长/超预期"),
     (r"中标|签订|重大合同|战略合作|签约|订单", 2, "订单/合作"),
@@ -26,16 +26,39 @@ POSITIVE_RULES: list[tuple[str, int, str]] = [
 
 NEGATIVE_RULES: list[tuple[str, int, str]] = [
     (r"减持|清仓减持", 3, "股东减持"),
-    (r"业绩预减|预减|预亏|亏损|下滑|下降|同比下降|环比下降|不及预期", 2, "业绩下滑/不及预期"),
-    (r"处罚|罚款|立案|调查|监管函|警示函|问询函|责令整改|违法违规", 3, "监管处罚/立案调查"),
-    (r"诉讼|仲裁|被执行|冻结|违约|债务违约|逾期", 2, "诉讼/信用风险"),
-    (r"退市|终止上市|暂停上市|风险提示", 4, "退市/风险提示"),
-    (r"终止|失败|撤回|召回|停产|事故|爆炸|安全事故", 2, "项目终止/经营事故"),
-    (r"解禁|限售股解禁|质押|高比例质押", 2, "解禁/质押压力"),
-    (r"下调|降价|降价潮|库存高企|库存积压|产能过剩|需求疲软|承压", 1, "价格/供需承压"),
+    (r"业绩预减|预减|预亏|亏损|下滑|下降|同比下降|环比下降|不及预期|业绩变脸|由盈转亏|增收不增利", 2, "业绩下滑/不及预期"),
+    (r"处罚|罚款|立案|调查|监管函|警示函|问询函|关注函|监管工作函|责令整改|违法违规|通报批评|公开谴责|纪律处分|市场禁入", 3, "监管处罚/立案调查"),
+    (r"被诉|被起诉|被告|败诉|仲裁.*败诉|诉讼.*败诉|被执行|失信被执行人|股份.{0,6}冻结|账户.{0,6}冻结|轮候冻结", 3, "诉讼/被执行/冻结"),
+    (r"违约|债务违约|逾期还款|贷款逾期|票据逾期", 3, "违约/债务逾期"),
+    (r"退市|终止上市|暂停上市|风险提示|风险警示", 4, "退市/风险提示"),
+    (r"终止|失败|撤回|召回|停产|事故|爆炸|安全事故|裁员|关停|破产|清算|重整", 2, "项目终止/经营事故"),
+    (r"解禁|限售股解禁|质押|高比例质押|补充质押", 2, "解禁/质押压力"),
+    (r"下调|降价|降价潮|库存高企|库存积压|产能过剩|需求疲软|承压|毛利率.{0,6}(?:下降|下滑)|毛利.{0,6}承压|现金流.{0,10}(?:紧张|恶化|下降|为负)", 1, "价格/供需承压"),
     (r"监管收紧|政策收紧|收紧|整治|严禁|严控|压降|限制(?:出口|进口|投资|采购|使用|销售|交易)", 1, "监管收紧/约束"),
-    (r"辞职|离任", 1, "管理层变动"),
+    (r"辞职|离任|辞任", 1, "管理层变动"),
+    (r"计提.{0,16}(?:资产|信用|商誉|存货)?减值|(?:资产|信用|商誉|存货)?减值准备|坏账准备|存货跌价", 2, "减值计提/资产质量"),
+    (r"被动稀释|权益.{0,6}稀释|摊薄即期回报|(?:向特定对象发行|定向增发).{0,24}(?:摊薄|稀释|风险提示)|配股", 1, "股本摊薄/融资"),
+    (r"对外担保|担保额度|提供担保|连带责任保证", 1, "对外担保"),
+    (r"会计差错|虚假记载|误导性陈述|重大遗漏|内部控制.{0,6}缺陷|内控.{0,6}缺陷", 3, "财务/内控风险"),
+    (r"留置|逮捕|刑事拘留|涉嫌.{0,8}犯罪", 4, "实控人/高管法律风险"),
+    (r"评级下调|下调.{0,6}评级|目标价下调|减持评级|卖出评级|看空", 2, "机构评级下调"),
+    (r"大跌|暴跌|重挫|跌停|破发|创.{0,8}新低|市值.{0,6}蒸发", 2, "市场表现承压"),
+    (r"终止回购|终止增持|终止股份回购", 2, "终止回购/增持"),
 ]
+
+# Traditional Chinese titles (HKEX filings) are normalised only for keyword
+# matching so the displayed title stays exactly as published.
+_TRAD_TO_SIMP = str.maketrans({
+    "減": "减", "損": "损", "虧": "亏", "訴": "诉", "訟": "讼", "處": "处", "罰": "罚",
+    "終": "终", "辭": "辞", "職": "职", "質": "质", "險": "险", "調": "调", "業": "业",
+    "績": "绩", "預": "预", "購": "购", "價": "价", "評": "评", "級": "级", "債": "债",
+    "務": "务", "違": "违", "約": "约", "凍": "冻", "結": "结", "執": "执", "產": "产",
+    "資": "资", "會": "会", "計": "计", "報": "报", "審": "审", "議": "议", "詢": "询",
+    "關": "关", "註": "注", "讓": "让", "轉": "转", "攤": "摊", "現": "现", "壓": "压",
+    "風": "风", "漲": "涨", "盤": "盘", "異": "异", "動": "动", "決": "决", "紀": "纪",
+    "離": "离", "權": "权", "餘": "余", "額": "额", "戶": "户", "證": "证", "營": "营",
+    "銷": "销", "貸": "贷", "稅": "税", "項": "项", "實": "实", "際": "际", "東": "东",
+})
 
 WATCH_RE = re.compile(
     r"股东大会|股东会|董事会|监事会|停牌|复牌|股票交易异常波动|权益变动|人事|聘任|选举|"
@@ -81,11 +104,27 @@ def _match_rules(text: str, rules: list[tuple[str, int, str]]) -> tuple[int, lis
     return score, labels
 
 
+def _rule_text(text: str) -> str:
+    """Normalise traditional characters and remove negated risk phrases before matching."""
+    mixed = str(text or "").translate(_TRAD_TO_SIMP)
+    # “不减持 / 未减持 / 终止减持”不是减持；“解除质押”不是新增质押。
+    mixed = re.sub(r"(?:不|未|暂不|不再|放弃|终止|提前终止)(?:减持)", "", mixed)
+    mixed = re.sub(r"(?:不|未|暂不|不再|放弃)(?:回购|增持)", "", mixed)
+    mixed = re.sub(r"(?:解除|部分解除)(?:质押|股份质押)", "", mixed)
+    return mixed
+
+
+def negative_signal_in_title(title: str) -> bool:
+    """Public helper used when screening risk-focused search results."""
+    score, _ = _match_rules(_rule_text(title), NEGATIVE_RULES)
+    return score > 0
+
+
 def enrich_item(item: dict[str, Any]) -> dict[str, Any]:
     """Attach rule-based bias, reasons, event type and importance to an item."""
     title = item.get("title", "")
     snippet = item.get("snippet", "")
-    text = f"{title} {snippet}"
+    text = _rule_text(f"{title} {snippet}")
     category = item.get("category", "")
     matched_positive: list[str] = []
     matched_negative: list[str] = []
@@ -133,7 +172,7 @@ def enrich_item(item: dict[str, Any]) -> dict[str, Any]:
             reason = "属于公司治理或待明确事项，暂不直接判定方向，建议跟踪后续公告或数据。"
         else:
             reason = "标题或摘要未命中明确的方向性规则关键词，按中性信息处理。"
-        event_type = detect_event_type(title)
+        event_type = detect_event_type(title.translate(_TRAD_TO_SIMP))
         if not event_type and category in ("financial_report", "announcement") and MATERIAL_EVENT_RE.search(title):
             event_type = "重要公告"
 
@@ -328,10 +367,11 @@ def _analysis_for_stock(stock: dict[str, Any], items: list[dict[str, Any]], even
     positive = _sort_by_time([i for i in items if i["bias"] == "positive" and i["category"] != "competitor"])
     negative = _sort_by_time([i for i in items if i["bias"] == "negative" and i["category"] != "competitor"])
     watch_items = _sort_by_time([i for i in items if i["bias"] == "watch" and i["category"] != "competitor"])
-    # Prefer catalysts/risks from the last 60 days; fall back to older items only
-    # when there is nothing recent in that direction.
+    # Prefer recent catalysts/risks: positives within 60 days, negatives within
+    # 90 days (quarterly impairment / pledge filings often sit a bit older).
+    # Fall back to older items only when nothing recent exists in that direction.
     positive_recent = [i for i in positive if float(i.get("age_days") or 0) <= 60]
-    negative_recent = [i for i in negative if float(i.get("age_days") or 0) <= 60]
+    negative_recent = [i for i in negative if float(i.get("age_days") or 0) <= 90]
     if positive_recent:
         positive = positive_recent
     if negative_recent:
@@ -342,11 +382,11 @@ def _analysis_for_stock(stock: dict[str, Any], items: list[dict[str, Any]], even
 
     factors_pos = [
         _factor_from_item(i, name, symbol, "positive")
-        for i in sorted(positive, key=lambda x: (abs(int(x.get("impact_score") or 0)), float(x.get("importance") or 0)), reverse=True)[:3]
+        for i in sorted(positive, key=lambda x: (abs(int(x.get("impact_score") or 0)), float(x.get("importance") or 0)), reverse=True)[:4]
     ]
     factors_neg = [
         _factor_from_item(i, name, symbol, "negative")
-        for i in sorted(negative, key=lambda x: (abs(int(x.get("impact_score") or 0)), float(x.get("importance") or 0)), reverse=True)[:3]
+        for i in sorted(negative, key=lambda x: (abs(int(x.get("impact_score") or 0)), float(x.get("importance") or 0)), reverse=True)[:4]
     ]
     watch_factor_items: list[dict[str, Any]] = []
     seen_watch_ids: set[str] = set()
@@ -546,8 +586,8 @@ def build_overview(stocks_payload: list[dict[str, Any]]) -> dict[str, Any]:
             "bullets": bullets,
         },
         "top_news": top_news,
-        "positive_factors": positive_factors[:6],
-        "negative_factors": negative_factors[:6],
+        "positive_factors": positive_factors[:12],
+        "negative_factors": negative_factors[:12],
         "watch_factors": watch_factors[:6],
         "events": all_events_dedup[:10],
         "stats": stats,

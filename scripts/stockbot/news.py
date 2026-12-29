@@ -6,6 +6,7 @@ import re
 from typing import Any
 from urllib.parse import urlsplit, quote as urlquote
 
+from .analyze import enrich_item, negative_signal_in_title
 from .direct_sources import fetch_gov_policy
 from .models import CATEGORY_ORDER, make_item
 from .source_catalog import classify_source
@@ -22,6 +23,11 @@ POLICY_SIGNAL_RE = re.compile(
     r"集采|医保谈判|补贴|立法|修订|座谈会|工作会议|专项行动|指导意见|实施细则|改革)",
     re.I,
 )
+
+# Risk-focused queries supplement the newest-10 company feed, which can be
+# dominated by positive/neutral stories. Only titles that actually name the
+# company and match the negative rulebook are kept.
+RISK_MEDIA_TERMS = ("减持", "诉讼", "处罚", "风险")
 
 
 class NewsError(RuntimeError):
@@ -279,6 +285,27 @@ def collect_stock_news(
             if item and is_within_days(parse_time_bj(item["published_at"]), max_age, now):
                 media_candidates.append(item)
 
+    # 1b) Risk-focused media queries: keep only items whose title directly
+    # names this company and whose rule-based bias is genuinely negative.
+    risk_candidates: list[dict[str, Any]] = []
+    if name:
+        risk_queries = stock.get("risk_media_queries") or [f"{name} {term}" for term in RISK_MEDIA_TERMS]
+        for query in risk_queries:
+            for raw in run_query(query, "default", 8):
+                if name not in raw["title"]:
+                    continue
+                if not negative_signal_in_title(raw["title"]):
+                    continue
+                item = _item_from_raw(stock, raw, "media", query=query)
+                if not item:
+                    continue
+                if not is_within_days(parse_time_bj(item["published_at"]), max_age, now):
+                    continue
+                if enrich_item(item).get("bias") != "negative":
+                    continue
+                item["risk_scan"] = True
+                risk_candidates.append(item)
+
     # 2) Industry news (relevant to the company's industry keywords).
     for query in stock.get("industry_queries") or []:
         for raw in run_query(query, "default", 8):
@@ -358,6 +385,18 @@ def collect_stock_news(
         competitor_candidates.extend(_dedupe_scored(comp_hits, 2))
 
     media = _pick_diverse(media_candidates, int(settings.get("max_media_items", 12)), per_source=3)
+    # Reserve slots for risk-screened media so they are not pushed out by the
+    # newest-10 cap; skip anything already present in the regular selection.
+    extra_risk = _pick_diverse(risk_candidates, int(settings.get("max_negative_media_items", 4)), per_source=1)
+    for risk_item in extra_risk:
+        duplicate = any(
+            (risk_item.get("canonical_url") and risk_item.get("canonical_url") == existing.get("canonical_url"))
+            or title_similarity(risk_item.get("title", ""), existing.get("title", "")) >= 0.76
+            for existing in media
+        )
+        if not duplicate:
+            media.append(risk_item)
+    media.sort(key=lambda x: int(x.get("published_ts") or 0), reverse=True)
     policy = _pick_diverse(policy_candidates, int(settings.get("max_policy_items", 5)), per_source=2)
     # Avoid repeating a policy item as generic industry news.
     policy_urls = {item.get("canonical_url") for item in policy}

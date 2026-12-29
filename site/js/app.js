@@ -36,6 +36,7 @@
     roleFilter: 'all',
     newsCategory: 'all',
     newsStock: 'all',
+    newsBias: 'all',
     newsSourceGroup: 'all',
     newsSourceSite: 'all',
     newsLimit: NEWS_PAGE_SIZE,
@@ -466,16 +467,19 @@
   function renderFactorsSection(overview) {
     const pos = overview.positive_factors || [];
     const neg = overview.negative_factors || [];
+    const os = overview.stats || {};
+    const posTotal = Math.max(pos.length, Number(os.positive_factors || 0));
+    const negTotal = Math.max(neg.length, Number(os.negative_factors || 0));
     return '<section class="section" id="factors">' +
       '<div class="section-head"><div><div class="section-kicker">Catalysts & Risks</div><h2 class="section-title">潜在利好与利空因素</h2></div>' +
       '<p class="section-note">规则化归纳，每条附判断依据；属于分析判断，不构成买卖指令</p></div>' +
       '<div class="two-col">' +
-      '<div class="card factor-section" id="factors-positive"><div class="factor-head"><span class="factor-dot positive"></span><h3 class="factor-title positive">潜在利好因素</h3><span class="factor-count">展示 ' + Math.min(pos.length, 6) + ' / ' + pos.length + ' 条</span></div>' +
+      '<div class="card factor-section" id="factors-positive"><div class="factor-head"><span class="factor-dot positive"></span><h3 class="factor-title positive">潜在利好因素</h3><span class="factor-count">展示 ' + Math.min(posTotal, 8) + ' / ' + posTotal + ' 条</span></div>' +
       '<p class="factor-sub">根据标题/摘要中的增持回购、分红、业绩增长、订单合作、政策支持等关键词识别。</p>' +
-      factorItemsHtml(pos.slice(0, 6), 'positive', { showStock: true }) + '</div>' +
-      '<div class="card factor-section" id="factors-negative"><div class="factor-head"><span class="factor-dot negative"></span><h3 class="factor-title negative">潜在利空因素</h3><span class="factor-count">展示 ' + Math.min(neg.length, 6) + ' / ' + neg.length + ' 条</span></div>' +
-      '<p class="factor-sub">根据减持、业绩下滑、监管处罚、诉讼、停产、解禁质押等关键词识别。</p>' +
-      factorItemsHtml(neg.slice(0, 6), 'negative', { showStock: true }) + '</div>' +
+      factorItemsHtml(pos.slice(0, 8), 'positive', { showStock: true }) + '</div>' +
+      '<div class="card factor-section" id="factors-negative"><div class="factor-head"><span class="factor-dot negative"></span><h3 class="factor-title negative">潜在利空因素</h3><span class="factor-count">展示 ' + Math.min(negTotal, 8) + ' / ' + negTotal + ' 条</span></div>' +
+      '<p class="factor-sub">根据减持、业绩下滑、监管处罚、诉讼、停产、资产减值、质押担保等关键词识别；公告和媒体报道都会扫描。</p>' +
+      factorItemsHtml(neg.slice(0, 8), 'negative', { showStock: true }) + '</div>' +
       '</div></section>';
   }
 
@@ -1865,7 +1869,26 @@
     const categoryFiltered = state.newsCategory === 'all' ? sourceFiltered : sourceFiltered.filter(function (i) {
       return i.category === state.newsCategory;
     });
-    const shown = categoryFiltered.slice(0, state.newsLimit);
+    // 倾向筛选：按规则识别出的利好 / 利空 / 待观察 / 中性再筛一层，方便直接只看利空。
+    const biasCounts = { all: categoryFiltered.length, positive: 0, negative: 0, watch: 0, neutral: 0 };
+    categoryFiltered.forEach(function (i) {
+      const b = ['positive', 'negative', 'watch', 'neutral'].includes(i.bias) ? i.bias : 'neutral';
+      biasCounts[b] += 1;
+    });
+    if (state.newsBias && !['all', 'positive', 'negative', 'watch', 'neutral'].includes(state.newsBias)) {
+      state.newsBias = 'all';
+    }
+    const activeBias = state.newsBias || 'all';
+    const biasFiltered = activeBias === 'all' ? categoryFiltered : categoryFiltered.filter(function (i) {
+      const b = ['positive', 'negative', 'watch', 'neutral'].includes(i.bias) ? i.bias : 'neutral';
+      return b === activeBias;
+    });
+    const shown = biasFiltered.slice(0, state.newsLimit);
+    const biasOptions = [['all', '全部倾向'], ['negative', '潜在利空'], ['positive', '潜在利好'], ['watch', '待观察'], ['neutral', '中性']];
+    const biasChips = biasOptions.map(function (pair) {
+      const value = pair[0];
+      return '<button type="button" class="filter-chip bias-chip' + (activeBias === value ? ' is-active' : '') + '" data-action="news-bias" data-value="' + value + '">' + pair[1] + '（' + (biasCounts[value] || 0) + '）</button>';
+    }).join('');
     const catChips = ['all'].concat(NEWS_CATEGORY_ORDER).map(function (cat) {
       const label = cat === 'all' ? '全部（' + sourceFiltered.length + '）' : (CATEGORY_LABELS[cat] || cat) + '（' + (counts[cat] || 0) + '）';
       return '<button type="button" class="filter-chip ' + (state.newsCategory === cat ? 'is-active' : '') + '" data-action="news-cat" data-value="' + cat + '">' + esc(label) + '</button>';
@@ -1931,7 +1954,7 @@
 
     let listHtml = '';
     if (!categoryFiltered.length) {
-      listHtml = '<div class="card empty" style="margin-top:16px"><strong>当前筛选下暂无资讯</strong>可以切换分类、股票，或换一个来源级别 / 具体网站看看。</div>';
+      listHtml = '<div class="card empty" style="margin-top:16px"><strong>当前筛选下暂无资讯</strong>可以切换分类、股票、倾向，或换一个来源级别 / 具体网站看看。</div>';
     } else {
       const groups = [];
       const seenDates = {};
@@ -1948,8 +1971,8 @@
         return '<div class="date-divider">' + esc(g.date === '日期未标注' ? g.date : fmtFullDateCN(g.date)) + '</div>' +
           '<div class="card item-list-card">' + g.items.map(function (item) { return renderNewsItem(item, { showStock: true }); }).join('') + '</div>';
       }).join('');
-      if (categoryFiltered.length > shown.length) {
-        listHtml += '<button type="button" class="load-more" data-action="news-more">显示更多（还有 ' + (categoryFiltered.length - shown.length) + ' 条）</button>';
+      if (biasFiltered.length > shown.length) {
+        listHtml += '<button type="button" class="load-more" data-action="news-more">显示更多（还有 ' + (biasFiltered.length - shown.length) + ' 条）</button>';
       }
     }
 
@@ -1966,8 +1989,12 @@
       '<div class="chips-row source-chips">' + groupChips.join('') + '</div>' +
       '</div>' +
       siteRow +
+      '<div class="source-filter-row is-bias">' +
+      '<div class="source-filter-label"><b>倾向筛选</b><span>利好 / 利空</span></div>' +
+      '<div class="chips-row source-chips">' + biasChips + '</div>' +
       '</div>' +
-      '<p class="small muted" style="margin:10px 0 0">当前筛选共 ' + categoryFiltered.length + ' 条，已展示 ' + shown.length + ' 条。' + esc(activeFilterText) + ' 红色为潜在利好、绿色为潜在利空（分析判断），灰色为中性事实。</p>' +
+      '</div>' +
+      '<p class="small muted" style="margin:10px 0 0">当前筛选共 ' + biasFiltered.length + ' 条，已展示 ' + shown.length + ' 条。' + esc(activeFilterText) + ' 红色为潜在利好、绿色为潜在利空（分析判断），灰色为中性事实。</p>' +
       listHtml +
       '</div></div>';
   }
@@ -2281,6 +2308,7 @@
       state.newsStock = 'all';
       state.newsSourceGroup = 'all';
       state.newsSourceSite = 'all';
+      state.newsBias = 'all';
       state.newsLimit = NEWS_PAGE_SIZE;
       switchTab('news');
     } else if (action === 'scroll-to') {
@@ -2424,6 +2452,10 @@
       render();
     } else if (action === 'news-cat') {
       state.newsCategory = target.dataset.value || 'all';
+      state.newsLimit = NEWS_PAGE_SIZE;
+      render();
+    } else if (action === 'news-bias') {
+      state.newsBias = target.dataset.value || 'all';
       state.newsLimit = NEWS_PAGE_SIZE;
       render();
     } else if (action === 'news-source-group') {

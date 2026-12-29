@@ -26,6 +26,117 @@ CNINFO_REPORT_CATEGORIES = ";".join(
 )
 
 
+CNINFO_RISK_KEYWORDS = ("减持", "减值", "质押", "风险", "终止", "处罚", "诉讼", "辞职", "问询", "立案")
+_RISK_TITLE_RE = re.compile(
+    r"减持|减值|亏损|预亏|预减|质押|风险|终止|处罚|罚款|立案|调查|诉讼|仲裁|辞职|离任|辞任|"
+    r"监管函|监管措施|监管关注|监管处罚|监管工作函|问询|警示|冻结|违约|逾期|退市|解禁|担保|"
+    r"稀释|摊薄|会计差错|召回|停产|事故|重整|破产"
+)
+
+
+def _is_risk_announcement_title(title: str) -> bool:
+    """Keep real risk-related disclosures, drop “不减持 / 解除质押” style positives."""
+    text = clean_text(title)
+    text = re.sub(r"(?:不|未|终止|放弃|提前终止)减持", "", text)
+    text = re.sub(r"解除.{0,8}?质押|质押.{0,8}?解除", "", text)
+    if re.search(r"不存在.{0,8}风险|风险可控|无.{0,4}风险", text):
+        return False
+    return bool(_RISK_TITLE_RE.search(text))
+
+
+def _cninfo_risk_scan(
+    session,
+    stock: dict[str, Any],
+    *,
+    org_id: str,
+    column: str,
+    timeout: float,
+    now,
+    max_age_days: int = 180,
+    per_keyword: int = 8,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Search CNINFO titles for risk keywords so older risk filings are not cut by the latest-16 cap."""
+    code = str(stock["symbol"])
+    cutoff = now - timedelta(days=max_age_days)
+    errors: list[str] = []
+    items: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for keyword in CNINFO_RISK_KEYWORDS:
+        payload = {
+            "pageNum": 1,
+            "pageSize": per_keyword,
+            "column": column,
+            "tabName": "fulltext",
+            "plate": "",
+            "stock": f"{code},{org_id}",
+            "searchkey": keyword,
+            "secDate": "",
+            "tdate": "",
+            "type": "",
+            "category": "",
+            "trade": "",
+            "seDate": "",
+            "sortName": "",
+            "sortType": "",
+            "isHLtitle": "false",
+        }
+        try:
+            resp = session.post(
+                f"{CNINFO_BASE}/new/hisAnnouncement/query",
+                data=payload,
+                headers=_cninfo_headers(),
+                timeout=timeout,
+            )
+            resp.raise_for_status()
+            rows = (resp.json() or {}).get("announcements") or []
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"风险公告扫描({keyword}): {type(exc).__name__}: {str(exc)[:70]}")
+            continue
+        for row in rows:
+            raw_title = re.sub(r"</?em>", "", str(row.get("announcementTitle") or ""))
+            title = clean_text(raw_title)
+            dt = parse_time_bj(row.get("announcementTime"))
+            if not title or not dt or dt < cutoff:
+                continue
+            if not _is_risk_announcement_title(title):
+                continue
+            adjunct = str(row.get("adjunctUrl") or "").lstrip("/")
+            ann_id = str(row.get("announcementId") or "")
+            pdf_url = f"{CNINFO_STATIC}/{adjunct}" if adjunct else ""
+            detail_url = (
+                f"{CNINFO_BASE}/new/disclosure/detail?stockCode={code}"
+                f"&announcementId={ann_id}&orgId={org_id}&announcementTime={int(dt.timestamp() * 1000)}"
+            )
+            url = pdf_url or detail_url
+            key = canonical_url(url)
+            if key in seen:
+                continue
+            seen.add(key)
+            financial = is_financial_report_title(title)
+            item = make_item(
+                stock=stock,
+                category="financial_report" if financial else "announcement",
+                title=title,
+                url=url,
+                pdf_url=pdf_url,
+                source="巨潮资讯网",
+                source_type="exchange",
+                provider="cninfo",
+                published_at=dt,
+                precision="day",
+                snippet="上市公司在巨潮资讯网披露的正式公告，可点击查看原文 PDF。",
+                extra={
+                    "report_type": report_label(title) if financial else None,
+                    "official_detail_url": detail_url,
+                    "risk_scan": True,
+                    "risk_keyword": keyword,
+                },
+            )
+            if item:
+                items.append(item)
+    return items, errors
+
+
 class FilingError(RuntimeError):
     pass
 
@@ -96,6 +207,7 @@ def fetch_cninfo_filings(
     """Collect official disclosures from CNINFO (法定信息披露平台)."""
     code = str(stock["symbol"])
     column = "sse" if str(stock.get("exchange", "")).upper() == "SH" else "szse"
+    now = now or now_bj()
     errors: list[str] = []
     items: list[dict[str, Any]] = []
     org_id = _cninfo_org_id(session, code, timeout)
@@ -151,6 +263,24 @@ def fetch_cninfo_filings(
             )
             if item:
                 items.append(item)
+
+    # The latest-16 feed can crowd out less frequent risk filings (pledges,
+    # impairment, terminations). Scan titles with risk keywords and merge the
+    # real CNINFO disclosures within the last 180 days.
+    try:
+        risk_items, risk_errors = _cninfo_risk_scan(
+            session, stock, org_id=org_id, column=column, timeout=timeout, now=now,
+        )
+        errors.extend(risk_errors)
+        for item in risk_items:
+            key = canonical_url(item["url"])
+            if key in seen:
+                continue
+            seen.add(key)
+            items.append(item)
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"风险公告扫描: {type(exc).__name__}: {str(exc)[:80]}")
+
     if not items and errors:
         raise FilingError("；".join(errors))
     return items, errors

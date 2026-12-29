@@ -18,6 +18,7 @@ if str(ROOT / "scripts") not in sys.path:
 
 from stockbot.analyze import enrich_item  # noqa: E402
 from stockbot.build import audit_snapshot, load_config  # noqa: E402
+from stockbot.filings import _is_risk_announcement_title  # noqa: E402
 from stockbot.models import make_item  # noqa: E402
 from stockbot.source_catalog import SOURCE_GROUPS, classify_source  # noqa: E402
 
@@ -141,6 +142,40 @@ class RuleAnalysisTests(unittest.TestCase):
         shutdown = enrich_item(_item(title="测试公司关于装置停产检修的公告"))
         self.assertEqual(shutdown["bias"], "negative")
         self.assertIn("项目终止/经营事故", shutdown["matched_keywords"])
+
+    def test_impairment_and_pledge_are_negative(self):
+        impairment = enrich_item(_item(title="海天瑞声关于2026年第三季度计提资产减值准备的公告"))
+        self.assertEqual(impairment["bias"], "negative")
+        self.assertIn("减值计提/资产质量", impairment["matched_keywords"])
+        pledge = enrich_item(_item(title="关于控股股东、实际控制人部分股份质押的公告"))
+        self.assertEqual(pledge["bias"], "negative")
+        self.assertIn("解禁/质押压力", pledge["matched_keywords"])
+        guarantee = enrich_item(_item(title="关于为子公司提供担保的进展公告"))
+        self.assertEqual(guarantee["bias"], "negative")
+        self.assertIn("对外担保", guarantee["matched_keywords"])
+
+    def test_negated_risk_phrases_do_not_trigger_negative_bias(self):
+        for title in (
+            "关于公司董事、高级管理人员自愿承诺不减持公司股份的公告",
+            "关于控股股东部分股份解除质押的公告",
+        ):
+            item = enrich_item(_item(title=title))
+            self.assertEqual(item["bias"], "neutral", title)
+            self.assertEqual(item["matched_keywords"], [], title)
+
+    def test_traditional_hk_titles_are_matched(self):
+        buyback = enrich_item(_item(title="翌日披露報表｜翌日披露報表 - [股份購回]", category="announcement", stock_name="晶泰控股"))
+        self.assertEqual(buyback["bias"], "positive")
+        self.assertIn("股东增持/公司回购", buyback["matched_keywords"])
+        loss = enrich_item(_item(title="盈利警告 預期虧損及計提資產減值", category="announcement", stock_name="晶泰控股"))
+        self.assertEqual(loss["bias"], "negative")
+
+    def test_risk_scan_title_filter(self):
+        self.assertTrue(_is_risk_announcement_title("海天瑞声关于2026年第三季度计提资产减值准备的公告"))
+        self.assertTrue(_is_risk_announcement_title("关于控股股东部分股份解除质押及质押的公告"))
+        self.assertFalse(_is_risk_announcement_title("关于控股股东部分股份解除质押的公告"))
+        self.assertFalse(_is_risk_announcement_title("关于公司董事、高级管理人员自愿承诺不减持公司股份的公告"))
+        self.assertFalse(_is_risk_announcement_title("关于签订募集资金三方监管协议的公告"))
 
     def test_generic_achievement_words_do_not_trigger_positive_bias(self):
         item = enrich_item(_item(title="某行业大会召开，专家分享高质量发展经验", category="media"))
