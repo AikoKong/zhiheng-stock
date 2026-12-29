@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-29T16:18:01+08:00",
+  "latest": "2026-12-29",
+  "total": 1,
+  "entries": [
+    {
+      "date": "2026-12-29",
+      "generated_at": "2026-12-29T16:18:01+08:00",
+      "generated_label": "2026-12-29 16:18",
+      "slot": "收盘后版",
+      "status": "ok",
+      "headline": "今日共整理 238 条公开信息，以下为综合关注度最高的要点",
+      "total_items": 238,
+      "watch_count": 6,
+      "positive_factors": 14,
+      "negative_factors": 2,
+      "events": 34,
+      "highlights": [
+        "恒瑞医药：H股公告-根据2026年H股股份计划授出受限制股份单位",
+        "万华化学：万华化学关于回购股份事项前十大股东和前十大无限售条件股东持股情况的…",
+        "恒瑞医药：恒瑞医药关于获得药物临床试验批准通知书的公告"
+      ],
+      "file": "history/2026-12-29.json"
+    }
+  ]
+}

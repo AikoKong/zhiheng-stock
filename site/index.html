@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-font="large">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#143d34">
+  <meta name="description" content="知衡 · 自选股资讯台：把公开信息看清，把事实和判断分开。为家人每日整理自选股的行情、公告、官网新闻、媒体报道与行业政策动态。">
+  <title>知衡 · 自选股资讯台</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="site-header" id="top">
+    <div class="header-inner">
+      <a class="brand" href="#overview" aria-label="知衡 自选股资讯台 首页">
+        <span class="brand-seal" aria-hidden="true">衡</span>
+        <span class="brand-text">
+          <span class="brand-name">知衡</span>
+          <span class="brand-sub">自选股资讯台</span>
+        </span>
+      </a>
+
+      <div class="header-tools">
+        <div class="font-switch" role="group" aria-label="调整字号">
+          <span class="font-switch-label">字号</span>
+          <button type="button" class="font-btn" data-font-size="normal">标准</button>
+          <button type="button" class="font-btn" data-font-size="large">大字</button>
+          <button type="button" class="font-btn" data-font-size="xlarge">特大</button>
+        </div>
+        <div class="header-update" id="header-update" aria-live="polite">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="header-update-text">正在读取数据…</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs-nav" aria-label="主导航">
+    <div class="tabs-inner" role="tablist">
+      <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" data-tab="overview">
+        <span class="tab-index">01</span><span>今日资讯总览</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="stocks">
+        <span class="tab-index">02</span><span>自选股</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="news">
+        <span class="tab-index">03</span><span>重要新闻与公告</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="industry">
+        <span class="tab-index">04</span><span>行业动态</span>
+      </button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="history">
+        <span class="tab-index">05</span><span>历史日报</span>
+      </button>
+    </div>
+  </nav>
+
+  <main id="main" class="page-main">
+    <noscript>
+      <div class="fatal-box">
+        <h1>需要启用 JavaScript</h1>
+        <p>本站的行情与资讯数据需要浏览器运行脚本后才能展示，请启用 JavaScript 或更换现代浏览器（如 Chrome、Edge、Safari）后刷新页面。</p>
+      </div>
+    </noscript>
+    <div id="app" aria-live="polite">
+      <div class="loading-box" id="loading-box">
+        <div class="loading-ring" aria-hidden="true"></div>
+        <p>正在加载最新公开信息…</p>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <span class="brand-seal small" aria-hidden="true">衡</span>
+        <div>
+          <strong>知衡 · 自选股资讯台</strong>
+          <p>把公开信息看清，把事实和判断分开。</p>
+        </div>
+      </div>
+      <p class="footer-disclaimer" id="footer-disclaimer">
+        本站仅整理公开信息，所有“潜在利好 / 潜在利空 / 偏积极 / 偏谨慎”等表述均为基于关键词规则的辅助归纳，不构成投资建议，也不作为买卖指令。股市有风险，投资需谨慎。
+      </p>
+    </div>
+  </footer>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

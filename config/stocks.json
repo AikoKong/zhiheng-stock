@@ -1,0 +1,220 @@
+{
+  "schema_version": 1,
+  "site": {
+    "title": "知衡",
+    "subtitle": "自选股资讯台",
+    "owner_label": "自选股",
+    "tagline": "把公开信息看清，把事实和判断分开",
+    "description": "面向个人与家人的每日股票资讯追踪看板：行情、公告、财报、官网新闻、媒体观察、行业政策与竞争对手动态。",
+    "timezone": "Asia/Shanghai"
+  },
+  "settings": {
+    "timezone": "Asia/Shanghai",
+    "history_keep_days": 180,
+    "news_max_age_days": 14,
+    "official_news_max_age_days": 60,
+    "announcement_count": 16,
+    "financial_report_count": 5,
+    "official_news_count": 6,
+    "max_media_items": 10,
+    "max_industry_items": 5,
+    "max_policy_items": 4,
+    "max_competitor_items": 4,
+    "request_timeout_seconds": 18,
+    "request_pause_seconds": 0.25
+  },
+  "indices": [
+    {
+      "code": "000001",
+      "name": "上证指数",
+      "tencent": "sh000001",
+      "eastmoney": "1.000001",
+      "yahoo": "000001.SS"
+    },
+    {
+      "code": "399001",
+      "name": "深证成指",
+      "tencent": "sz399001",
+      "eastmoney": "0.399001",
+      "yahoo": "399001.SZ"
+    },
+    {
+      "code": "399006",
+      "name": "创业板指",
+      "tencent": "sz399006",
+      "eastmoney": "0.399006",
+      "yahoo": "399006.SZ"
+    },
+    {
+      "code": "HSI",
+      "name": "恒生指数",
+      "tencent": "hkHSI",
+      "eastmoney": "100.HSI",
+      "yahoo": "^HSI"
+    }
+  ],
+  "stocks": [
+    {
+      "symbol": "600519",
+      "name": "贵州茅台",
+      "market": "CN",
+      "exchange": "SH",
+      "currency": "CNY",
+      "industry": "白酒",
+      "industry_group": "消费",
+      "profile": "高端白酒龙头，核心产品为飞天茅台。经营表现通常与高端白酒需求、渠道库存、批价和产品结构升级相关。",
+      "keywords": ["白酒", "高端白酒", "酱香酒", "白酒行业", "酒企", "飞天茅台", "茅台酒"],
+      "media_queries": ["贵州茅台 600519", "贵州茅台"],
+      "industry_queries": ["白酒 行业 2026", "高端白酒 市场 渠道"],
+      "policy_queries": ["白酒 政策 消费税", "白酒 行业 监管"],
+      "competitors": [
+        {"name": "五粮液", "symbol": "000858", "query": "五粮液 白酒"},
+        {"name": "泸州老窖", "symbol": "000568", "query": "泸州老窖 白酒"},
+        {"name": "山西汾酒", "symbol": "600809", "query": "山西汾酒 白酒"}
+      ],
+      "official": {
+        "website": "https://www.moutaichina.com/",
+        "news_url": "https://www.moutaichina.com/mtgf/xwzx/gsxw/index.html",
+        "ir_url": "https://www.moutaichina.com/mtgf/tzzgx/gsgg/index.html",
+        "financial_url": "https://www.moutaichina.com/mtgf/tzzgx/cwbg/index.html",
+        "news_label": "公司新闻",
+        "news_adapter": "moutai"
+      }
+    },
+    {
+      "symbol": "601318",
+      "name": "中国平安",
+      "market": "CN",
+      "exchange": "SH",
+      "currency": "CNY",
+      "industry": "保险",
+      "industry_group": "金融",
+      "profile": "综合金融与保险集团，业务覆盖寿险、产险、银行、资产管理与医疗养老。经营表现通常与长端利率、权益市场、新业务价值和地产风险敞口相关。",
+      "keywords": ["保险", "寿险", "财险", "人身险", "险企", "保险业", "保险资金", "综合金融"],
+      "media_queries": ["中国平安 601318", "中国平安"],
+      "industry_queries": ["保险 行业 2026", "寿险 财险 保费"],
+      "policy_queries": ["保险 监管 偿付能力", "保险 预定利率 政策"],
+      "competitors": [
+        {"name": "中国人寿", "symbol": "601628", "query": "中国人寿 保险"},
+        {"name": "中国太保", "symbol": "601601", "query": "中国太保 保险"},
+        {"name": "新华保险", "symbol": "601336", "query": "新华保险 保险"}
+      ],
+      "official": {
+        "website": "https://www.pingan.cn/",
+        "news_url": "https://www.pingan.cn/zh/common/pinganxinwen_zh.shtml",
+        "ir_url": "https://www.pingan.cn/info/overview.shtml?version=new",
+        "financial_url": "https://www.pingan.cn/info/overview.shtml?version=new",
+        "news_label": "平安新闻",
+        "news_adapter": "pingan"
+      }
+    },
+    {
+      "symbol": "600900",
+      "name": "长江电力",
+      "market": "CN",
+      "exchange": "SH",
+      "currency": "CNY",
+      "industry": "水电",
+      "industry_group": "公用事业",
+      "profile": "大型水电运营商，运营长江干流梯级电站。经营表现通常与来水情况、发电量、电价机制、财务费用和分红政策相关。",
+      "keywords": ["水电", "电力", "来水", "发电量", "电价", "清洁能源", "梯级电站", "长江电力", "电力行业"],
+      "media_queries": ["长江电力 600900", "长江电力"],
+      "industry_queries": ["水电 行业 2026", "电力 发电量 电价"],
+      "policy_queries": ["电力 电价 政策", "水电 清洁能源 政策"],
+      "competitors": [
+        {"name": "华能水电", "symbol": "600025", "query": "华能水电 水电"},
+        {"name": "国投电力", "symbol": "600886", "query": "国投电力 水电"},
+        {"name": "川投能源", "symbol": "600674", "query": "川投能源 水电"}
+      ],
+      "official": {
+        "website": "https://www.cypc.com.cn/",
+        "news_url": "https://www.cypc.com.cn/cypc/zxgg99/xwzx29/ssxw/index.html",
+        "ir_url": "https://www.cypc.com.cn/cypc/tzzgx43/index.html",
+        "financial_url": "https://www.cypc.com.cn/cypc/tzzgx43/gsgg15/dqgg/ndbg92/index.html",
+        "news_label": "实时新闻",
+        "news_adapter": "cypc"
+      }
+    },
+    {
+      "symbol": "000333",
+      "name": "美的集团",
+      "market": "CN",
+      "exchange": "SZ",
+      "currency": "CNY",
+      "industry": "家电",
+      "industry_group": "可选消费",
+      "profile": "全球化家电与科技集团，主营空调、冰箱、洗衣机、厨卫及工业技术、机器人与自动化等业务。经营表现通常与内外销需求、以旧换新政策、原材料成本和海外扩张相关。",
+      "keywords": ["家电", "白电", "空调", "冰洗", "智能家居", "家电行业", "以旧换新", "家电出口"],
+      "media_queries": ["美的集团 000333", "美的集团"],
+      "industry_queries": ["家电 行业 2026", "空调 白电 出货"],
+      "policy_queries": ["家电 以旧换新 政策", "家电 行业 政策"],
+      "competitors": [
+        {"name": "格力电器", "symbol": "000651", "query": "格力电器 家电"},
+        {"name": "海尔智家", "symbol": "600690", "query": "海尔智家 家电"},
+        {"name": "海信家电", "symbol": "000921", "query": "海信家电 家电"}
+      ],
+      "official": {
+        "website": "https://www.midea.com.cn/zh",
+        "news_url": "https://www.midea.com.cn/zh/about-midea/news",
+        "ir_url": "https://www.midea.com.cn/zh/Investors",
+        "financial_url": "https://www.midea.com.cn/zh/Investors/Financial_Reports",
+        "news_label": "美的新闻",
+        "news_adapter": "midea"
+      }
+    },
+    {
+      "symbol": "600276",
+      "name": "恒瑞医药",
+      "market": "CN",
+      "exchange": "SH",
+      "currency": "CNY",
+      "industry": "创新药",
+      "industry_group": "医药",
+      "profile": "创新药与高端仿制药企业，覆盖肿瘤、代谢、自身免疫等治疗领域。经营表现通常与创新药放量、研发管线、对外授权、医保谈判和集采政策相关。",
+      "keywords": ["创新药", "医药", "药品", "临床", "医保", "集采", "仿制药", "药企", "医药行业", "临床试验"],
+      "media_queries": ["恒瑞医药 600276", "恒瑞医药"],
+      "industry_queries": ["创新药 行业 2026", "医药 医保 集采"],
+      "policy_queries": ["创新药 医保 政策", "医药 集采 政策"],
+      "competitors": [
+        {"name": "百济神州", "symbol": "688235", "query": "百济神州 创新药"},
+        {"name": "石药集团", "symbol": "1093.HK", "query": "石药集团 创新药"},
+        {"name": "信达生物", "symbol": "1801.HK", "query": "信达生物 创新药"}
+      ],
+      "official": {
+        "website": "https://www.hengrui.com/",
+        "news_url": "https://www.hengrui.com/media/index.html",
+        "ir_url": "https://www.hengrui.com/investor/index.html",
+        "financial_url": "https://www.hengrui.com/investor/index.html",
+        "news_label": "恒瑞新闻",
+        "news_adapter": "hengrui"
+      }
+    },
+    {
+      "symbol": "600309",
+      "name": "万华化学",
+      "market": "CN",
+      "exchange": "SH",
+      "currency": "CNY",
+      "industry": "化工新材料",
+      "industry_group": "基础化工",
+      "profile": "全球聚氨酯（MDI）龙头，业务覆盖聚氨酯、石化、精细化学品及新材料。经营表现通常与MDI价格与价差、产能投放、下游需求和石化景气度相关。",
+      "keywords": ["万华化学", "化工", "聚氨酯", "MDI", "石化", "新材料", "化工行业", "异氰酸酯"],
+      "media_queries": ["万华化学 600309", "万华化学"],
+      "industry_queries": ["化工 行业 2026", "MDI 聚氨酯 价格"],
+      "policy_queries": ["化工 行业 政策 安全环保", "新材料 政策"],
+      "competitors": [
+        {"name": "华鲁恒升", "symbol": "600426", "query": "华鲁恒升 化工"},
+        {"name": "卫星化学", "symbol": "002648", "query": "卫星化学 化工"},
+        {"name": "沧州大化", "symbol": "600230", "query": "沧州大化 MDI"}
+      ],
+      "official": {
+        "website": "https://www.whchem.com/",
+        "news_url": "https://www.whchem.com/column/100/",
+        "ir_url": "https://www.whchem.com/column/84/",
+        "financial_url": "https://www.whchem.com/column/84/",
+        "news_label": "万华新闻",
+        "news_adapter": "wanhua"
+      }
+    }
+  ]
+}

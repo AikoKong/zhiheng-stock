@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Local tooling / previews
+.tmp-tool-results/
+site/_preview_mobile.html
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

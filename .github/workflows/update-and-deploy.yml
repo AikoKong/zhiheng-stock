@@ -1,0 +1,76 @@
+name: 更新资讯并部署 GitHub Pages
+
+on:
+  schedule:
+    # GitHub Actions 使用 UTC；以下两条对应北京时间每天 08:00 与 18:00。
+    # 定时任务可能因平台队列延迟几分钟到几十分钟，属于正常现象。
+    - cron: "0 0 * * *"   # 北京时间 08:00
+    - cron: "0 10 * * *"  # 北京时间 18:00
+  push:
+    branches: ["main"]
+    # 自动任务会把最新数据提交回 main；忽略仅数据变更的 push，避免循环触发。
+    paths-ignore:
+      - "site/data/**"
+      - "README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "zhiheng-pages"
+  cancel-in-progress: false
+
+jobs:
+  update-and-deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: 安装依赖
+        run: pip install -r requirements.txt
+
+      - name: 运行自动测试
+        run: python -m unittest discover -s tests -v
+
+      - name: 采集公开资讯并生成日报
+        run: python scripts/update.py --config config/stocks.json --site-dir site
+
+      - name: 提交当日数据与历史归档
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data
+          if git diff --cached --quiet; then
+            echo "数据无变化，跳过提交。"
+            exit 0
+          fi
+          git commit -m "chore(data): 更新每日资讯 $(TZ=Asia/Shanghai date +%F)"
+          git pull --rebase origin "${GITHUB_REF_NAME:-main}"
+          git push
+
+      - name: 配置 Pages
+        uses: actions/configure-pages@v5
+
+      - name: 打包网站
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - name: 部署到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
