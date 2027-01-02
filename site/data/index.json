@@ -1,17 +1,17 @@
 {
   "schema_version": 1,
-  "updated_at": "2027-01-02T01:53:03+08:00",
+  "updated_at": "2027-01-02T12:50:22+08:00",
   "latest": "2027-01-02",
   "total": 5,
   "entries": [
     {
       "date": "2027-01-02",
-      "generated_at": "2027-01-02T01:53:03+08:00",
-      "generated_label": "2027-01-02 01:53",
-      "slot": "早间版",
+      "generated_at": "2027-01-02T12:50:22+08:00",
+      "generated_label": "2027-01-02 12:50",
+      "slot": "收盘后版",
       "status": "ok",
-      "headline": "今日共整理 302 条公开信息：持仓 5 只、择机跟踪 2 只，以下为综合关注度最高的要点",
-      "total_items": 302,
+      "headline": "今日共整理 303 条公开信息：持仓 5 只、择机跟踪 2 只，以下为综合关注度最高的要点",
+      "total_items": 303,
       "watch_count": 7,
       "positive_factors": 11,
       "negative_factors": 12,
